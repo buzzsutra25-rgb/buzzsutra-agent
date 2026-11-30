@@ -56,16 +56,24 @@ Topic: {job['topic']}
 Hook to use (adapt lightly): {job.get('hook')}  [type: {job.get('hook_type')}]
 Angle: {job.get('angle', '')}
 Structure: hook -> promise/payoff -> 3-4 complete steps (chat demo + prompt_card when there is a prompt) -> result
--> pro tip / mistake to avoid -> cta. Fast and punchy, but complete: the viewer can do it right after watching. Use Google Search to confirm the tool's
-current free features before writing.
+-> pro tip / mistake to avoid -> cta. Fast and punchy, but complete: the viewer can do it right after watching.
+{VERIFY_WRITE()}
 {fix}
 {schema()}"""
-    return gemini.ask_json(prompt, search=True, temperature=0.8)
+    return gemini.as_dict(gemini.ask_json(prompt, search=True, tier="quality", temperature=0.8))
+
+
+def VERIFY_WRITE():
+    if gemini.search_enabled():
+        return "Use Google Search to confirm the tool's current free features before writing."
+    return ("Only use tools and features you are certain exist and are free today. Avoid prices, usage limits, "
+            "version numbers and brand-new features you cannot be sure about.")
 
 
 def fact_check(script):
+    how = "Use Google Search." if gemini.search_enabled() else "You cannot browse, so judge from what you know and be strict."
     prompt = f"""You are a strict fact-checker for a short educational video about AI tools (India audience).
-Use Google Search. Check every factual claim in the on-screen text and voice captions below:
+{how} Check every factual claim in the on-screen text and voice captions below:
 tool names, whether it is free, features, steps, numbers. Ignore style.
 Claims that are generic advice (e.g. "use real numbers") are fine.
 Example outputs shown inside a chat demo are illustrative and fine.
@@ -73,8 +81,9 @@ Example outputs shown inside a chat demo are illustrative and fine.
 Script: {jdump({'title': script.get('title'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
 
 Return ONLY JSON: {{"pass": true/false, "issues": [{{"claim": "...", "problem": "...", "fix": "..."}}], "sources": ["urls"]}}
-pass=false only for claims that are false, outdated, or unverifiable."""
-    return gemini.ask_json(prompt, search=True, temperature=0.1)
+pass=false for claims that are false or outdated, and for any specific claim (price, limit, "new" feature,
+version) you are not highly confident is true today."""
+    return gemini.as_dict(gemini.ask_json(prompt, search=True, temperature=0.1))
 
 
 def demo_answer(prompt):
