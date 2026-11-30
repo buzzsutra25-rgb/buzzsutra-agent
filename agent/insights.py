@@ -45,7 +45,7 @@ Return JSON:
  "avoid": ["4 things that clearly do not work"],
  "ideas": ["10 specific video ideas for us, each 'topic — hook'"]
 }}"""
-    r = gemini.ask_json(prompt, temperature=0.4)
+    r = gemini.as_dict(gemini.ask_json(prompt, tier="quality", temperature=0.4))
     summ = {x["channel"]: x["summary"] for x in r.get("per_channel", [])}
     rows = []
     for t in table:
