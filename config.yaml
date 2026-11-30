@@ -8,8 +8,11 @@ channel:
   audience: "Students and young working professionals, 18-35, mainly in India, who prefer simple English"
 
 gemini:
-  models: ["gemini-3.6-flash", "gemini-2.5-flash"]   # tried in order; first available one is used
-  max_retries: 5
+  # Free-tier daily limits on this project: 3.8/3.6/3 Flash = 20 requests each; 3.5/3.1 Flash-Lite = 500 each.
+  quality: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+  bulk: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+  search_grounding: false          # Google Search grounding is not free for Gemini 3+ models; true only if you add billing
+  max_retries: 6
 
 research:
   # YouTube searches used to discover competitor Shorts channels (each search = 100 quota units)
