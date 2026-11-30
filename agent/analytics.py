@@ -28,7 +28,7 @@ Average % viewed: {stats.get('yt_avg_view_pct')} | likes {stats.get('yt_likes')}
 Our recent hits for contrast: {[{'topic': h['topic'], 'hook': h['hook'], 'type': h['hook_type']} for h in hits]}
 Write ONE specific, actionable lesson for future videos (max 20 words), e.g. "Question hooks beat list hooks for you."
 Return JSON: {{"lesson": "...", "evidence": "one short line of the data behind it"}}"""
-    r = gemini.ask_json(prompt, temperature=0.3)
+    r = gemini.as_dict(gemini.ask_json(prompt, temperature=0.3))
     sheet.add("Lessons", {"date": today(), "job_id": post["job_id"], "lesson": r["lesson"], "evidence": r.get("evidence", "")})
     return r["lesson"]
 
