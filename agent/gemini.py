@@ -6,7 +6,7 @@ from .common import CFG, env, log
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
 
 
-def _call(parts, *, json_out=False, search=False, temperature=0.8, system=None):
+def _call(parts, *, json_out=False, search=False, temperature=0.8, system=None, timeout=150, tries=None):
     body = {"contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": temperature}}
     if system:
@@ -15,15 +15,28 @@ def _call(parts, *, json_out=False, search=False, temperature=0.8, system=None):
         body["tools"] = [{"google_search": {}}]
     elif json_out:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    tries = CFG["gemini"]["max_retries"]
+    tries = tries or CFG["gemini"]["max_retries"]
     models = list(CFG["gemini"].get("models") or [CFG["gemini"]["model"]])
+    overloaded = 0
     for i in range(tries):
         url = URL.format(m=models[0])
-        r = requests.post(url, headers={"x-goog-api-key": env("GEMINI_API_KEY")}, json=body, timeout=300)
+        try:
+            r = requests.post(url, headers={"x-goog-api-key": env("GEMINI_API_KEY")}, json=body, timeout=timeout)
+        except requests.Timeout:
+            if i < tries - 1:
+                log.warning("Gemini timed out after %ss, retrying", timeout)
+                continue
+            raise RuntimeError(f"Gemini timed out after {timeout}s")
         if r.status_code == 404 and len(models) > 1:  # model retired/renamed -> next one in the list
             log.warning("Gemini model %s not available, falling back to %s", models[0], models[1])
             models.pop(0)
             continue
+        if r.status_code in (500, 503):
+            overloaded += 1
+            if overloaded >= 2 and len(models) > 1:  # this model is overloaded -> try the next one
+                log.warning("Gemini %s overloaded, switching to %s", models[0], models[1])
+                models.append(models.pop(0)); overloaded = 0
+                continue
         if r.status_code in (429, 500, 503) and i < tries - 1:
             wait = 20 * (i + 1)
             m = re.search(r'"retryDelay":\s*"(\d+)s"', r.text)
@@ -71,9 +84,9 @@ def ask_json(prompt, *, search=False, **kw):
 
 
 def video_json(youtube_url, prompt):
-    """Gemini watches a public YouTube video directly from its URL."""
+    """Gemini watches a public YouTube video directly from its URL (short timeout, few retries)."""
     parts = [{"file_data": {"file_uri": youtube_url}}, {"text": prompt}]
-    return parse_json(_call(parts, json_out=True, temperature=0.3))
+    return parse_json(_call(parts, json_out=True, temperature=0.3, timeout=120, tries=3))
 
 
 def images_json(paths, prompt):
