@@ -35,6 +35,7 @@ research:
   searches_per_day: 1              # per language, rotating through the lists (more until the minimum is reached)
   min_channels_per_language: 6     # at least 6 English + 6 Hinglish channels analysed (12+ total)
   max_channels: 20
+  min_relevance: 0.3               # a found channel stays only if >=30% of its recent Shorts are about AI tools
   # starting competitors found on the web (the agent verifies them and adds more by itself)
   extra_channels:
     - {id: "UCSVVzeHKX-0yXR-kmaZAMCg", lang: hi}    # AI CUBE
@@ -63,8 +64,8 @@ posting:
   timezone: "Asia/Kolkata"
   slots: ["12:30", "18:30", "21:00"]   # approved videos go out at the next free slot
   youtube: true
-  youtube_privacy: "public"
-  comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)        # unaudited API projects get forced to private — see README
+  youtube_privacy: "public"        # unaudited API projects get forced to private — see README
+  comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)
   instagram: false                 # set true after Instagram setup (README step 5)
   instagram_api_version: "v23.0"
 
