@@ -1,22 +1,11 @@
 """Poll Telegram for ✅/❌/🔁, give approved videos the next free slot, post when the slot arrives."""
-import datetime as dt, json, os
+import json, os
 from .common import CFG, LANG, WORK, log, now, parse_ts
+from .slots import next_slot, taken_slots
 from . import telegram, youtube, instagram
 from .produce import make
 
 P = CFG["posting"]
-
-
-def next_slot(taken):
-    base = now()
-    for day in range(0, 4):
-        d = (base + dt.timedelta(days=day)).date()
-        for s in P["slots"]:
-            h, m = map(int, s.split(":"))
-            t = dt.datetime(d.year, d.month, d.day, h, m, tzinfo=base.tzinfo)
-            if t > base and t.isoformat(timespec="minutes") not in taken:
-                return t.isoformat(timespec="minutes")
-    return (base + dt.timedelta(hours=1)).isoformat(timespec="minutes")
 
 
 def handle_callbacks(sheet):
@@ -31,13 +20,22 @@ def handle_callbacks(sheet):
             continue  # ignore anyone else pressing buttons
         action, job_id = cq["data"].split(":", 1)
         post = sheet.find("Posts", "job_id", job_id)
+        if action == "stop":  # auto-post mode: cancel before the slot
+            if post and post["status"] == "approved":
+                sheet.update("Posts", post, {"status": "cancelled"})
+                cm = sheet.find("ContentMap", "job_id", job_id)
+                if cm: sheet.update("ContentMap", cm, {"status": "Cancelled"})
+                telegram.answer(cq["id"], "Cancelled, it won't be posted")
+                telegram.mark(post["tg_message_id"], "🛑 Cancelled")
+            else:
+                telegram.answer(cq["id"], "Too late or already handled")
+            continue
         if not post or post["status"] != "pending":
             telegram.answer(cq["id"], "Already handled")
             continue
         cmap = sheet.find("ContentMap", "job_id", job_id)
         if action == "ok":
-            taken = {p["slot"] for p in sheet.rows("Posts") if p["status"] in ("approved", "posted")}
-            slot = next_slot(taken)
+            slot = next_slot(taken_slots(sheet))
             sheet.update("Posts", post, {"status": "approved", "slot": slot})
             telegram.answer(cq["id"], f"Approved for {slot[11:16]}")
             telegram.mark(post["tg_message_id"], f"✅ Posting at {slot[5:10]} {slot[11:16]}")
@@ -105,6 +103,18 @@ def post_due(sheet):
             telegram.send(f"🚀 Posted {post['job_id']} — {post['title']}\n" + "\n".join(links))
 
 
+def auto_approve(sheet):
+    """Auto-post mode: anything still pending that passed the checks gets a slot (e.g. made before the switch)."""
+    if P.get("require_approval", True):
+        return
+    for post in sheet.rows("Posts"):
+        if post["status"] == "pending" and not (P.get("hold_flagged", True) and "⚠" in (post["notes"] or "")):
+            slot = next_slot(taken_slots(sheet))
+            sheet.update("Posts", post, {"status": "approved", "slot": slot})
+            telegram.mark(post["tg_message_id"], f"🕒 Auto-posting {slot[5:10]} {slot[11:16]}")
+
+
 def run(sheet):
     handle_callbacks(sheet)
+    auto_approve(sheet)
     post_due(sheet)
