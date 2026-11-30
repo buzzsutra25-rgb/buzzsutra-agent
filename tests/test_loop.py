@@ -78,7 +78,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(youtube, "recent_videos", lambda pl, limit=50: [f"{pl}v{j}" for j in range(30)])
 
     def vinfo(ids):
-        return [{"video_id": v, "channel_id": "c", "title": v, "published": "2026-11-25T00:00:00Z", "seconds": 40,
+        return [{"video_id": v, "channel_id": "c", "title": ("DD News bulletin " if v.startswith("UUUCoff") else "Free AI tool ") + v, "published": "2026-11-25T00:00:00Z", "seconds": 40,
                  "views": 500000 if v.endswith("v3") else 10000 + j, "likes": 0, "comments": 0} for j, v in enumerate(ids)]
     monkeypatch.setattr(youtube, "videos_info", vinfo)
     uploads = []
@@ -105,6 +105,21 @@ def env(monkeypatch, tmp_path):
 
 def press(e, action, job, uid):
     e["cbs"].append({"update_id": uid, "callback_query": {"id": "c", "data": f"{action}:{job}", "message": {"chat": {"id": 42}}}})
+
+
+def test_relevance():
+    from agent.research import relevance
+    assert relevance(["Best AI tools", "ChatGPT trick", "Cricket score", "Gemini hack"]) == 0.75
+    assert relevance(["Breaking news", "Weather today"]) == 0.0
+    assert relevance(["एआई से resume"]) == 1.0
+
+
+def test_off_topic_channel_dropped(env):
+    sh = env["sheet"]
+    sh.add("Channels", {"channel_id": "UCoff", "lang": "en", "source": "search"})
+    research.scan(sh)
+    assert sh.find("Channels", "channel_id", "UCoff")["source"] == "off-topic"
+    assert not [o for o in sh.rows("Outliers") if o["video_id"].startswith("UUUCoff")]
 
 
 def test_outlier_math():
