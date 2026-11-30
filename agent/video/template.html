@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:P;src:url(fonts/Poppins-Medium.ttf);font-weight:500}
+@font-face{font-family:P;src:url(fonts/Poppins-Bold.ttf);font-weight:700}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0b0a12;font-family:P,'Noto Color Emoji',sans-serif;color:#fff;font-weight:700}
+#bg{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.07) 2px,transparent 2px);background-size:54px 54px}
+.blob{position:absolute;width:900px;height:900px;border-radius:50%;filter:blur(150px);opacity:.42}
+#b1{background:#e11d48}#b2{background:#7c3aed}
+#progress{position:absolute;top:0;left:0;height:12px;background:linear-gradient(90deg,#ff3b3b,#ffb020);border-radius:0 6px 6px 0}
+#brand{position:absolute;top:215px;left:70px;font-size:34px;letter-spacing:2px;padding:10px 22px;border-radius:14px;
+ background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.15)}
+#brand b{color:#ff3b3b}
+.scene{position:absolute;left:60px;width:960px;top:290px;height:990px;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0}
+.hl{color:#ffb020}
+.big{font-size:96px;line-height:1.08;text-align:center;letter-spacing:-1px;width:100%}
+.pill{font-size:40px;padding:12px 34px;border-radius:40px;background:#ff3b3b;color:#fff;letter-spacing:2px;margin-bottom:34px;white-space:nowrap}
+.h2{font-size:66px;text-align:center;line-height:1.15;width:100%}
+.sub{font-size:56px;color:#d4d4d8;margin-top:36px;text-align:center;font-weight:500;width:100%}
+.icon{font-size:230px;line-height:1.1;margin:30px 0}
+.badge{font-size:46px;color:#ff4d6d;background:rgba(255,77,109,.14);border:3px solid #ff4d6d;padding:16px 32px;border-radius:22px;text-align:center;max-width:960px}
+.stamp{position:absolute;right:20px;top:70px;background:#ffb020;color:#111;font-size:60px;padding:16px 28px;border-radius:22px;box-shadow:0 14px 40px rgba(255,176,32,.4);white-space:nowrap}
+.chips{display:flex;gap:30px;margin-top:56px;justify-content:center;width:100%}
+.chip{flex:0 1 300px;padding:36px 16px;border-radius:30px;background:rgba(255,255,255,.07);border:3px solid rgba(255,255,255,.18);text-align:center;opacity:0}
+.chip .e{font-size:90px;line-height:1.2}
+.chip .lb{font-size:44px;margin-top:8px}
+.chip .tg{display:inline-block;margin-top:12px;font-size:28px;color:#111;background:#ffb020;padding:4px 18px;border-radius:20px}
+.win{width:960px;border-radius:34px;background:#15131f;border:3px solid #2c2838;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.bar{display:flex;align-items:center;gap:14px;padding:22px 30px;background:#1e1b2b;font-size:32px;color:#a1a1aa}
+.dot{width:20px;height:20px;border-radius:50%}
+.msgs{padding:30px;height:560px;display:flex;flex-direction:column;gap:26px}
+.u{align-self:flex-end;max-width:800px;background:#2563eb;padding:24px 30px;border-radius:30px 30px 8px 30px;font-size:36px;line-height:1.35}
+.a{align-self:flex-start;max-width:860px;background:#24212f;border:2px solid #3a3548;padding:24px 30px;border-radius:30px 30px 30px 8px;font-size:34px;line-height:1.38;font-weight:500;display:none}
+.typing{display:none;gap:12px;padding:26px 34px;align-self:flex-start;background:#24212f;border-radius:30px}
+.typing i{width:18px;height:18px;border-radius:50%;background:#a1a1aa;display:block}
+.cursor{display:inline-block;width:4px;height:38px;background:#fff;vertical-align:middle;margin-left:4px}
+.note{margin-top:28px;font-size:38px;color:#ffb020;opacity:0;text-align:center}
+.ba{width:960px;border-radius:30px;padding:30px 36px;font-size:46px;line-height:1.3;position:relative;opacity:0}
+.ba .lbl{font-size:30px;letter-spacing:3px;margin-bottom:12px}
+.before{background:rgba(255,77,109,.1);border:3px solid #ff4d6d;color:#e4e4e7;font-weight:500}
+.before .lbl{color:#ff4d6d}
+.after{background:rgba(255,176,32,.1);border:3px solid #ffb020;margin-top:46px}
+.after .lbl{color:#ffb020}
+.strike{position:absolute;left:30px;top:55%;height:6px;background:#ff4d6d;border-radius:3px;width:0}
+.items{width:960px;margin-top:40px;display:flex;flex-direction:column;gap:22px}
+.item{display:flex;align-items:center;gap:26px;font-size:46px;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.14);border-radius:24px;padding:22px 30px;opacity:0}
+.item .ck{flex:0 0 64px;height:64px;border-radius:50%;background:#ffb020;color:#111;display:flex;align-items:center;justify-content:center;font-size:40px}
+.pcard{width:960px;margin-top:56px;border-radius:30px;background:#15131f;border:3px dashed #ffb020;padding:34px 38px;opacity:0;position:relative}
+.pcard .tx{font-size:40px;line-height:1.42;font-weight:500;color:#f4f4f5}
+.pcard .tx .br{color:#ffb020;font-weight:700}
+.pcard .cp{position:absolute;top:-30px;right:30px;background:#ffb020;color:#111;font-size:30px;padding:8px 22px;border-radius:16px}
+.cmt{margin-top:34px;font-size:42px;color:#ffb020;text-align:center;opacity:0}
+.follow{margin-top:70px;font-size:80px;padding:30px 90px;border-radius:30px;background:#ff2d55;letter-spacing:3px;white-space:nowrap}
+#cap{position:absolute;left:80px;width:920px;top:1330px;text-align:center;font-size:68px;line-height:1.2;
+ text-shadow:0 6px 0 #000,0 0 18px rgba(0,0,0,.9);-webkit-text-stroke:3px #000;paint-order:stroke fill}
+#cap .w{display:inline-block;margin:0 10px}
+#cap .on{color:#ffb020}
+</style></head>
+<body>
+<div id="bg"></div><div class="blob" id="b1"></div><div class="blob" id="b2"></div>
+<div id="progress"></div>
+<div id="brand"></div>
+<div id="stage"></div>
+<div id="cap"></div>
+<script>
+const DATA = __DATA__;            // {brand:[a,b], total, scenes:[{...script scene, start, vo_end, end}]}
+const $ = (s, el=document) => el.querySelector(s);
+const L = DATA.labels || {copy:'COPY THIS',prompt_title:'Use this prompt',comment_hint:'👇 Full prompt in the comments',before:'BEFORE',after:'AFTER ✨',chat:'AI Chat'};
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const eo=x=>1-Math.pow(1-clamp(x),3);
+const back=x=>{x=clamp(x);const c=1.9;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);};
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const hl=s=>esc(s).replace(/\*([^*]+)\*/g,'<span class="hl">$1</span>');
+$('#brand').innerHTML = esc(DATA.brand[0]) + '<b>' + esc(DATA.brand[1]) + '</b>';
+
+// ---------- build scenes ----------
+const B = {
+ hook:s=>`<div class="big fit" data-h="300">${hl(s.title)}</div><div class="icon">${esc(s.icon||'🤖')}</div><div class="badge fit" data-h="150">${hl(s.badge)}</div>`,
+ statement:s=>`<div class="big fit" data-h="420">${hl(s.title)}</div>${s.sub?`<div class="sub fit" data-h="200">${hl(s.sub)}</div>`:''}${s.stamp?`<div class="stamp">${esc(s.stamp)}</div>`:''}`,
+ step:s=>`<div class="pill">${esc(s.pill)}</div><div class="h2 fit" data-h="250">${hl(s.title)}</div>
+   <div class="chips">${(s.chips||[]).slice(0,3).map(c=>`<div class="chip"><div class="e">${esc(c.icon)}</div><div class="lb fit" data-h="130">${esc(c.label)}</div>${c.tag?`<div class="tg">${esc(c.tag)}</div>`:''}</div>`).join('')}</div>`,
+ chat:s=>`<div class="pill">${esc(s.pill)}</div><div class="win"><div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; ${esc(L.chat)}</div>
+   <div class="msgs"><div class="u"></div><div class="typing"><i></i><i></i><i></i></div><div class="a">${esc(s.answer||'')}</div></div></div>
+   ${s.note?`<div class="note fit" data-h="110">⚠ ${esc(s.note)}</div>`:''}`,
+ before_after:s=>`<div class="pill">${esc(s.pill||'RESULT')}</div><div class="ba before"><div class="lbl">${esc(L.before)}</div><div class="fit" data-h="200">${hl(s.before)}</div><div class="strike"></div></div>
+   <div class="ba after"><div class="lbl">${esc(L.after)}</div><div class="fit" data-h="300">${hl(s.after)}</div></div>`,
+ checklist:s=>`<div class="pill">${esc(s.pill)}</div><div class="h2 fit" data-h="180">${hl(s.title)}</div>
+   <div class="items">${(s.items||[]).slice(0,4).map(i=>`<div class="item"><div class="ck">✓</div><div class="fit" data-h="130" style="flex:1">${hl(i)}</div></div>`).join('')}</div>`,
+ prompt_card:s=>`<div class="pill">${esc(s.pill||L.copy)}</div><div class="h2 fit" data-h="170">${hl(s.title||L.prompt_title)}</div>
+   <div class="pcard"><div class="cp">📋 PROMPT</div><div class="tx fit" data-h="560">${esc(s.text).replace(/\[([^\]]+)\]/g,'<span class="br">[$1]</span>')}</div></div>
+   <div class="cmt">${esc(L.comment_hint)}</div>`,
+ cta:s=>`<div class="big fit" data-h="330">${hl(s.title)}</div><div class="follow">${esc(s.button||'FOLLOW')}</div>${s.sub?`<div class="sub fit" data-h="150" style="font-size:40px">🔖 ${esc(s.sub)}</div>`:''}`,
+};
+const stage=$('#stage');
+DATA.scenes.forEach((s,i)=>{
+  const el=document.createElement('div'); el.className='scene t-'+s.type; el.id='s'+i;
+  el.innerHTML=(B[s.type]||B.statement)(s); stage.appendChild(el); s.el=el;
+  if(s.type==='chat'){ s.u=$('.u',el); s.ty=$('.typing',el); s.a=$('.a',el); s.no=$('.note',el); }
+});
+
+// ---------- shrink text that doesn't fit its box ----------
+function fitAll(){
+  document.querySelectorAll('.fit').forEach(el=>{
+    const maxH=+el.dataset.h||9999; let fs=parseFloat(getComputedStyle(el).fontSize);
+    while(fs>24 && (el.scrollHeight>maxH || el.scrollWidth>el.clientWidth+1)){fs-=2; el.style.fontSize=fs+'px';}
+  });
+  document.querySelectorAll('.t-chat .a, .t-chat .u').forEach(el=>{el.style.display='block';});
+  DATA.scenes.filter(s=>s.type==='chat').forEach(s=>{   // keep prompt + answer inside the window
+    const box=$('.msgs',s.el); s.u.textContent=s.prompt; let fs=36;
+    while(fs>22 && box.scrollHeight>box.clientHeight){fs-=2; s.u.style.fontSize=fs+'px'; s.a.style.fontSize=(fs-2)+'px';}
+    s.a.style.display='none'; s.u.textContent='';
+  });
+}
+fitAll();
+
+// ---------- captions: 3-word groups, timed by word length ----------
+const CAPS=[];
+DATA.scenes.forEach(s=>{
+  const words=s.cap.split(/\s+/).filter(Boolean), dur=s.vo_end-s.start, total=words.join('').length;
+  let acc=0;
+  for(let i=0;i<words.length;i+=3){
+    const ws=words.slice(i,i+3).map(w=>{const st=s.start+dur*acc/total; acc+=w.length; return {w,st,en:s.start+dur*acc/total};});
+    CAPS.push({ws,st:ws[0].st,en:ws[ws.length-1].en});
+  }
+});
+
+function show(s,t){
+  const a=s.start, b=s.end, inn=eo((t-a)/0.32), out=1-eo((t-(b-0.2))/0.2);
+  const vis=t>=a && t<=b; s.el.style.opacity=vis?Math.min(inn,out):0;
+  s.el.style.transform=`translateY(${(1-inn)*60-(1-out)*60}px) scale(${0.94+0.06*inn})`;
+  return vis;
+}
+
+const A = {
+ hook(s,l,d,t){ const [ti,ic,bd]=s.el.children; ti.style.transform=`scale(${back(l/0.4)})`;
+   ic.style.transform=`translateY(${(1-eo((l-0.15)/0.45))*-140+10*Math.sin(t*3)}px) rotate(${-6+4*Math.sin(t*2)}deg)`; ic.style.opacity=eo((l-0.15)/0.3);
+   const k=l-Math.min(1.2,d*0.45); bd.style.opacity=eo(k/0.25); bd.style.transform=`scale(${back(k/0.35)}) translateX(${k>0&&k<0.6?Math.sin(k*60)*14*(1-k/0.6):0}px)`; },
+ statement(s,l,d,t){ const ti=s.el.children[0]; ti.style.transform=`scale(${back(l/0.4)})`;
+   const sb=$('.sub',s.el); if(sb) sb.style.opacity=eo((l-0.3)/0.3);
+   const st=$('.stamp',s.el); if(st) st.style.transform=`rotate(-12deg) scale(${l<0.6?0:back((l-0.6)/0.35)*(1+0.04*Math.sin(t*6))})`; },
+ step(s,l,d,t){ const cs=s.el.querySelectorAll('.chip'); cs.forEach((c,i)=>{const x=(l-(0.6+i*Math.max(0.5,d*0.5/cs.length)))/0.4;
+   c.style.opacity=eo(x); c.style.transform=`translateY(${(1-eo(x))*80}px) scale(${0.8+0.2*back(x)})`;}); },
+ chat(s,l,d,t){ const p=s.prompt||'', t0=d*0.1, t1=d*0.5;
+   const n=Math.floor(p.length*clamp((l-t0)/(t1-t0))); const cur=(l<t1+0.3&&Math.floor(t*3)%2==0)?'<span class="cursor"></span>':'';
+   s.u.innerHTML = l<t0?'<span style="opacity:.5">...</span>':esc(p.slice(0,n))+cur;
+   const showA=l>=d*0.62; s.ty.style.display=(l>=d*0.52&&!showA)?'flex':'none';
+   [...s.ty.children].forEach((x,i)=>x.style.opacity=0.35+0.65*Math.abs(Math.sin(t*6+i)));
+   s.a.style.display=showA?'block':'none'; s.a.style.opacity=eo((l-d*0.62)/0.3);
+   s.a.style.boxShadow=showA&&l<d*0.62+2?`0 0 ${40*Math.abs(Math.sin(t*3))}px rgba(255,176,32,.45)`:'none';
+   if(s.no) s.no.style.opacity=eo((l-d*0.78)/0.3); },
+ before_after(s,l,d,t){ const [_,bf,af]=s.el.children; bf.style.opacity=eo((l-0.2)/0.3);
+   $('.strike',bf).style.width=(clamp((l-d*0.38)/0.4)*880)+'px';
+   af.style.opacity=eo((l-d*0.48)/0.3); af.style.transform=`scale(${0.85+0.15*back((l-d*0.48)/0.4)})`;
+   af.style.boxShadow=l>d*0.48?`0 0 ${36*Math.abs(Math.sin(t*3))}px rgba(255,176,32,.4)`:'none'; },
+ checklist(s,l,d,t){ const it=s.el.querySelectorAll('.item'); it.forEach((x,i)=>{const k=(l-(d*0.15+i*d*0.6/Math.max(1,it.length)))/0.3;
+   x.style.opacity=eo(k); x.style.transform=`translateX(${(1-eo(k))*-120}px)`; $('.ck',x).style.transform=`scale(${back(k)})`;}); },
+ prompt_card(s,l,d,t){ const c=$('.pcard',s.el); c.style.opacity=eo((l-0.3)/0.35); c.style.transform=`translateY(${(1-eo((l-0.3)/0.4))*90}px)`;
+   const m=$('.cmt',s.el); m.style.opacity=eo((l-d*0.55)/0.3); m.style.transform=`translateY(${6*Math.sin(t*5)}px)`; },
+ cta(s,l,d,t){ const p=(Math.sin(t*5)+1)/2, f=$('.follow',s.el); s.el.children[0].style.transform=`scale(${back(l/0.4)})`;
+   f.style.transform=`scale(${back((l-0.5)/0.4)*(1+0.05*p)})`; f.style.boxShadow=`0 0 0 ${20*p}px rgba(255,45,85,${0.35*(1-p)})`; },
+};
+
+function render(t){
+  $('#progress').style.width=(1080*t/DATA.total)+'px';
+  $('#b1').style.transform=`translate(${-300+200*Math.sin(t*0.4)}px,${200+150*Math.cos(t*0.3)}px)`;
+  $('#b2').style.transform=`translate(${500+180*Math.cos(t*0.35)}px,${1100+160*Math.sin(t*0.45)}px)`;
+  $('#bg').style.backgroundPosition=`0 ${t*18}px`;
+  DATA.scenes.forEach((s,i)=>{
+    const last=i===DATA.scenes.length-1; const end=last?DATA.total:s.end;
+    if(show({...s,end},t)) (A[s.type]||A.statement)(s,t-s.start,s.end-s.start,t);
+  });
+  const g=CAPS.find(c=>t>=c.st-0.05&&t<c.en+0.15); const cap=$('#cap');
+  if(g){ cap.innerHTML=g.ws.map(w=>`<span class="w ${t>=w.st?'on':''}">${esc(w.w)}</span>`).join(' ');
+    cap.style.transform=`scale(${0.85+0.15*back((t-g.st+0.05)/0.18)})`; cap.style.opacity=1; }
+  else cap.style.opacity=0;
+}
+
+// ---------- layout check (frame check #1): anything outside the safe area or overflowing ----------
+function layoutCheck(){
+  const probs=[]; const SAFE={l:40,r:1040,t:250,b:1300};
+  DATA.scenes.forEach((s,i)=>{
+    const d=s.end-s.start; render(s.start+d*0.97>s.end?s.end-0.01:s.start+d*0.97);
+    s.el.style.opacity=1; s.el.style.transform='none';
+    s.el.querySelectorAll('*').forEach(el=>{
+      if(getComputedStyle(el).display==='none' || el.closest('.typing')) return;
+      const r=el.getBoundingClientRect(); if(!r.width) return;
+      if(r.left<SAFE.l-1||r.right>SAFE.r+1||r.top<SAFE.t-1||r.bottom>SAFE.b+1) probs.push(`scene ${i+1} (${s.type}): '${(el.textContent||el.className).slice(0,30)}' outside safe area`);
+      if(el.classList.contains('fit') && (el.scrollHeight>(+el.dataset.h||9999)+2)) probs.push(`scene ${i+1} (${s.type}): text too long`);
+    });
+  });
+  CAPS.forEach(g=>{ render((g.st+g.en)/2); const r=$('#cap').getBoundingClientRect(); if(r.height>180) probs.push(`caption '${g.ws.map(w=>w.w).join(' ')}' wraps to 3 lines`); });
+  return [...new Set(probs)];
+}
+render(0);
+</script></body></html>

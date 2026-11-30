@@ -1,0 +1,75 @@
+# BuzzSutra content agent — all knobs in one place. Edit and commit; no code changes needed.
+
+channel:
+  name: "BuzzSutra"
+  language: "english"              # "english" or "hinglish" — switches script, voice, captions, labels, comments, research
+  tagline: "Free AI hacks that actually work"
+  niche: "Free AI tools and AI hacks for everyday life (jobs, studies, money, phone, small business), explained in simple English"
+  audience: "Students and young working professionals, 18-35, mainly in India, who prefer simple English"
+
+gemini:
+  model: "gemini-2.5-flash"        # change here if Google renames/retires the model
+  max_retries: 5
+
+research:
+  # YouTube searches used to discover competitor Shorts channels (each search = 100 quota units)
+  # Research covers BOTH English and Hinglish AI-tools channels (our videos stay in channel.language).
+  search_queries:
+    en:
+      - "AI tools you need shorts"
+      - "ChatGPT tricks shorts"
+      - "free AI tools shorts"
+      - "Gemini AI hacks"
+      - "best AI apps shorts"
+      - "ChatGPT prompts shorts"
+      - "AI productivity hacks shorts"
+      - "AI tools for students shorts"
+    hi:
+      - "AI tools hindi shorts"
+      - "ChatGPT tricks hindi"
+      - "free AI tool hindi"
+      - "Gemini AI hacks hindi"
+      - "AI tools hinglish"
+      - "ChatGPT prompt hindi shorts"
+      - "best AI apps hindi"
+  searches_per_day: 1              # per language, rotating through the lists (more until the minimum is reached)
+  min_channels_per_language: 6     # at least 6 English + 6 Hinglish channels analysed (12+ total)
+  max_channels: 20
+  # starting competitors found on the web (the agent verifies them and adds more by itself)
+  extra_channels:
+    - {id: "UCSVVzeHKX-0yXR-kmaZAMCg", lang: hi}    # AI CUBE
+    - {id: "UC5Yk8NuAQpS87nJ8reYyOCg", lang: hi}    # AI Tech Hindi
+    - {handle: "@AIGuideHindi32", lang: hi}         # AI Guide Hindi
+  search_region: "IN"              # "IN" = what's viral in India; "" = worldwide
+  report_every_days: 7             # full competitor report (what's working) on Telegram + Sheet
+  reels_per_channel: 30            # last N Shorts read per channel
+  max_short_seconds: 180
+  outlier_ratio: 3.0               # views >= 3x channel median = outlier
+  min_views: 20000                 # ignore tiny outliers
+  hooks_per_day: 12                # outliers analysed by the Hook agent per day (spread across all channels)
+
+production:
+  videos_per_day: 3
+  target_seconds: "45-75"          # fuller videos: complete steps, not just teasers
+  remakes_per_day: 1               # of which, slots reserved for remaking hits (when available)
+  voice: "auto"                    # auto = en-IN-PrabhatNeural (English) / hi-IN-MadhurNeural (Hinglish).
+                                   # Other English options: en-IN-NeerjaNeural (female, Indian), en-US-AndrewNeural, en-US-AvaNeural
+  voice_rate: "+5%"
+  fallback_voice: "auto"           # offline Piper voice if the Edge voice fails
+  max_fact_check_rounds: 2
+  ai_frame_check: true             # Gemini looks at stills in addition to the layout check
+
+posting:
+  timezone: "Asia/Kolkata"
+  slots: ["12:30", "18:30", "21:00"]   # approved videos go out at the next free slot
+  youtube: true
+  youtube_privacy: "public"
+  comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)        # unaudited API projects get forced to private — see README
+  instagram: false                 # set true after Instagram setup (README step 5)
+  instagram_api_version: "v23.0"
+
+analytics:
+  check_after_hours: 72
+  hit_ratio: 2.0                   # >= 2x your median = hit -> remake with 3 new hooks
+  flop_ratio: 0.5                  # <= 0.5x your median = flop -> one lesson
+  min_posts_for_baseline: 5        # before this, verdicts are marked "early"

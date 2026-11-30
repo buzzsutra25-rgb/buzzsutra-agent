@@ -1,0 +1,76 @@
+"""Script JSON -> 1080x1920 MP4. Headless Chrome draws each frame of template.html, FFmpeg encodes.
+Run alone for a test:  python -m agent.video.render tests/sample_script.json out.mp4"""
+import json, os, shutil, subprocess, sys, tempfile
+from playwright.sync_api import sync_playwright
+from ..common import CFG, LANG, log
+from . import audio
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FPS = 30
+
+
+def _chrome():
+    for p in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"):
+        if os.path.exists(p):
+            return p
+    return None  # use Playwright's bundled Chromium
+
+
+def render(script, out_mp4, stills_dir=None, stills_only=False):
+    """Returns dict(total, voice, layout_problems, stills)."""
+    scenes = [dict(s) for s in script["scenes"]]
+    work = tempfile.mkdtemp(prefix="bz_")
+    wav = os.path.join(work, "mix.wav")
+    total, voice = audio.build(scenes, wav)
+    name = CFG["channel"]["name"]
+    brand = [name[:4], name[4:]] if len(name) > 4 else [name, ""]
+    data = {"brand": brand, "total": total, "scenes": scenes,
+            "labels": {k: LANG[k] for k in ("copy", "prompt_title", "comment_hint", "before", "after", "chat")}}
+    html = open(os.path.join(HERE, "template.html"), encoding="utf-8").read().replace(
+        "__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    page_path = os.path.join(HERE, f"_page_{os.getpid()}.html")  # next to fonts/
+    open(page_path, "w", encoding="utf-8").write(html)
+    stills = []
+    try:
+        with sync_playwright() as p:
+            kw = {"executable_path": _chrome()} if _chrome() else {}
+            b = p.chromium.launch(**kw)
+            pg = b.new_page(viewport={"width": 1080, "height": 1920})
+            pg.goto("file://" + page_path)
+            pg.wait_for_timeout(800)
+            problems = pg.evaluate("layoutCheck()")
+            if stills_dir:
+                os.makedirs(stills_dir, exist_ok=True)
+                for i, s in enumerate(scenes):
+                    t = s["start"] + (s["end"] - s["start"]) * 0.85
+                    pg.evaluate(f"render({t})")
+                    f = os.path.join(stills_dir, f"scene{i + 1}.jpg")
+                    pg.screenshot(path=f, type="jpeg", quality=80)
+                    stills.append(f)
+            if stills_only:
+                b.close()
+                return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills}
+            n = int(total * FPS)
+            ff = subprocess.Popen(
+                ["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-",
+                 "-i", wav, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+                 "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_mp4],
+                stdin=subprocess.PIPE)
+            for i in range(n):
+                pg.evaluate(f"render({i / FPS})")
+                ff.stdin.write(pg.screenshot(type="jpeg", quality=90))
+            ff.stdin.close()
+            if ff.wait() != 0:
+                raise RuntimeError("ffmpeg failed")
+            b.close()
+    finally:
+        os.remove(page_path)
+        shutil.rmtree(work, ignore_errors=True)
+    log.info("rendered %s (%.1fs, voice=%s, layout problems=%d)", out_mp4, total, voice, len(problems))
+    return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills}
+
+
+if __name__ == "__main__":
+    s = json.load(open(sys.argv[1], encoding="utf-8"))
+    res = render(s, sys.argv[2], stills_dir=sys.argv[3] if len(sys.argv) > 3 else None)
+    print(json.dumps(res, indent=1))

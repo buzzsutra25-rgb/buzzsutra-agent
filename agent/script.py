@@ -1,0 +1,121 @@
+"""Script agent + Fact-check agent. Output is a scene list the video engine renders directly."""
+from .common import CFG, LANG, log, jdump
+from . import gemini
+
+C = CFG["channel"]
+
+SCHEMA = """Write everything in {lang}.
+Return JSON:
+{
+ "title": "YouTube title, max 70 chars, ends with #shorts",
+ "description": "4-6 lines: what the viewer learns, the steps in short, then 'Source:' line naming the official page(s)",
+ "tags": ["8-12 tags"],
+ "ig_caption": "Instagram caption: 3-4 lines + '{ig_hint}' + 6-10 hashtags",
+ "full_prompt": "the COMPLETE copy-paste prompt the viewer should use (can be long, 40-120 words, with [brackets] for parts they fill in). Empty string only if the topic truly has no prompt",
+ "sources": ["official URLs backing the claims"],
+ "scenes": [ ...7 to 10 scene objects... ]
+}
+Every scene has "type", "vo" and "cap":
+ - {vo_rule}
+ - {cap_rule}
+Scene types (use the exact fields):
+ {"type":"hook","title":"max 22 chars, CAPS ok","icon":"one emoji","badge":"max 24 chars (pain/curiosity)"}
+ {"type":"statement","title":"max 30 chars, wrap 1-2 key words in *stars* to highlight","sub":"max 34 chars","stamp":"max 8 chars or empty"}
+ {"type":"step","pill":"STEP 1","title":"max 44 chars","chips":[{"icon":"emoji","label":"max 14 chars","tag":"max 8 chars"}]}   (1-3 chips)
+ {"type":"chat","pill":"STEP 2","prompt":"short version of the prompt as typed, max 180 chars, asks for a SHORT answer","note":"max 34 chars tip"}
+ {"type":"prompt_card","pill":"{copy}","title":"max 28 chars","text":"the full_prompt (or its key part, max 320 chars)"}
+ {"type":"before_after","pill":"RESULT","before":"max 70 chars","after":"max 110 chars, wrap numbers/keywords in *stars*"}
+ {"type":"checklist","pill":"STEP 3","title":"max 34 chars","items":["max 34 chars", "...3 to 4 items"]}
+ {"type":"cta","title":"max 26 chars with *stars*","button":"FOLLOW","sub":"max 34 chars"}
+CONTENT RULES (the viewer must be able to DO it after watching, nothing left out):
+- First scene = hook, last = cta. Total spoken words 110-170 (about 45-75 seconds).
+- Give COMPLETE steps: where to open the tool (app/website name), exactly what to type or tap, what they will get,
+  one pro tip, and one common mistake to avoid. No teaser-style gaps, no "aur bhi hai" without saying it.
+- If there is a prompt, include BOTH a "chat" demo scene and a "prompt_card" scene showing the full prompt.
+- The cta scene "vo"/"cap" must say the full prompt is in the comments, e.g. {cta_example}
+  (skip only if full_prompt is empty).
+- The first line of vo must deliver the hook in under 3 seconds. No intro, no "namaste", no channel name in vo.
+- Every factual claim (tool name, free/paid, feature, numbers) must be TRUE today. Never invent statistics."""
+
+
+def schema():
+    # SCHEMA has literal JSON braces, so fill placeholders by replace (not str.format)
+    s = SCHEMA
+    for k in ("lang", "ig_hint", "vo_rule", "cap_rule", "copy", "cta_example"):
+        s = s.replace("{" + k + "}", LANG["name"] if k == "lang" else LANG[k])
+    return s
+
+
+def write(job, issues=None, previous=None):
+    fix = ""
+    if issues:
+        fix = f"\nThe fact-checker rejected the previous draft. Fix ALL of these issues:\n{jdump(issues)}\nPrevious draft:\n{jdump(previous)}\n"
+    prompt = f"""You write viral, COMPLETE 45-75 second Shorts for "{C['name']}" ({C['tagline']}).
+Audience: {C['audience']}.
+Topic: {job['topic']}
+Hook to use (adapt lightly): {job.get('hook')}  [type: {job.get('hook_type')}]
+Angle: {job.get('angle', '')}
+Structure: hook -> promise/payoff -> 3-4 complete steps (chat demo + prompt_card when there is a prompt) -> result
+-> pro tip / mistake to avoid -> cta. Fast and punchy, but complete: the viewer can do it right after watching. Use Google Search to confirm the tool's
+current free features before writing.
+{fix}
+{schema()}"""
+    return gemini.ask_json(prompt, search=True, temperature=0.8)
+
+
+def fact_check(script):
+    prompt = f"""You are a strict fact-checker for a short educational video about AI tools (India audience).
+Use Google Search. Check every factual claim in the on-screen text and voice captions below:
+tool names, whether it is free, features, steps, numbers. Ignore style.
+Claims that are generic advice (e.g. "use real numbers") are fine.
+Example outputs shown inside a chat demo are illustrative and fine.
+
+Script: {jdump({'title': script.get('title'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
+
+Return ONLY JSON: {{"pass": true/false, "issues": [{{"claim": "...", "problem": "...", "fix": "..."}}], "sources": ["urls"]}}
+pass=false only for claims that are false, outdated, or unverifiable."""
+    return gemini.ask_json(prompt, search=True, temperature=0.1)
+
+
+def demo_answer(prompt):
+    """The chat demo shows a REAL answer: we actually run the prompt."""
+    ans = gemini.text(prompt + "\n\n(Answer in under 45 words. Plain text, no markdown.)", temperature=0.4)
+    ans = " ".join(ans.replace("*", "").split())
+    return ans if len(ans) <= 260 else ans[:257].rsplit(" ", 1)[0] + "..."
+
+
+def validate(script):
+    sc = script.get("scenes") or []
+    assert 6 <= len(sc) <= 11, f"{len(sc)} scenes"
+    assert sc[0]["type"] == "hook" and sc[-1]["type"] == "cta", "must start with hook and end with cta"
+    for s in sc:
+        assert s.get("vo") and s.get("cap"), f"scene {s.get('type')} missing vo/cap"
+    words = sum(len(s["cap"].split()) for s in sc)
+    assert 90 <= words <= 190, f"{words} spoken words (need 110-170)"
+
+
+def produce(job):
+    """Returns (script, flagged_issues). Flagged issues are shown to you on Telegram before approval."""
+    script, issues = None, None
+    for attempt in range(CFG["production"]["max_fact_check_rounds"] + 1):
+        try:
+            script = write(job, issues, script)
+            validate(script)
+        except (AssertionError, KeyError, TypeError) as e:
+            log.warning("script shape invalid (%s), rewriting", e)
+            issues = [{"claim": "format", "problem": str(e), "fix": "follow the JSON schema exactly"}]
+            continue
+        fc = fact_check(script)
+        if fc.get("pass"):
+            script["sources"] = list(dict.fromkeys((script.get("sources") or []) + (fc.get("sources") or [])))[:4]
+            issues = None
+            break
+        issues = fc.get("issues") or [{"claim": "?", "problem": "fact check failed", "fix": "re-verify"}]
+        log.info("fact check round %d failed: %s", attempt + 1, issues)
+    if script is None:
+        raise RuntimeError("could not produce a valid script")
+    validate(script)
+    for s in script["scenes"]:
+        if s["type"] == "chat":
+            s["answer"] = demo_answer(s["prompt"])
+    return script, issues

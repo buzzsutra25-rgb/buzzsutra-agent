@@ -1,0 +1,110 @@
+"""Poll Telegram for ✅/❌/🔁, give approved videos the next free slot, post when the slot arrives."""
+import datetime as dt, json, os
+from .common import CFG, LANG, WORK, log, now, parse_ts
+from . import telegram, youtube, instagram
+from .produce import make
+
+P = CFG["posting"]
+
+
+def next_slot(taken):
+    base = now()
+    for day in range(0, 4):
+        d = (base + dt.timedelta(days=day)).date()
+        for s in P["slots"]:
+            h, m = map(int, s.split(":"))
+            t = dt.datetime(d.year, d.month, d.day, h, m, tzinfo=base.tzinfo)
+            if t > base and t.isoformat(timespec="minutes") not in taken:
+                return t.isoformat(timespec="minutes")
+    return (base + dt.timedelta(hours=1)).isoformat(timespec="minutes")
+
+
+def handle_callbacks(sheet):
+    offset = int(sheet.get_state("tg_offset", "0") or 0)
+    ups = telegram.updates(offset)
+    for u in ups:
+        offset = max(offset, u["update_id"] + 1)
+        cq = u.get("callback_query")
+        if not cq or ":" not in cq.get("data", ""):
+            continue
+        if str(cq["message"]["chat"]["id"]) != str(telegram.chat_id()):
+            continue  # ignore anyone else pressing buttons
+        action, job_id = cq["data"].split(":", 1)
+        post = sheet.find("Posts", "job_id", job_id)
+        if not post or post["status"] != "pending":
+            telegram.answer(cq["id"], "Already handled")
+            continue
+        cmap = sheet.find("ContentMap", "job_id", job_id)
+        if action == "ok":
+            taken = {p["slot"] for p in sheet.rows("Posts") if p["status"] in ("approved", "posted")}
+            slot = next_slot(taken)
+            sheet.update("Posts", post, {"status": "approved", "slot": slot})
+            telegram.answer(cq["id"], f"Approved for {slot[11:16]}")
+            telegram.mark(post["tg_message_id"], f"✅ Posting at {slot[5:10]} {slot[11:16]}")
+        elif action == "no":
+            sheet.update("Posts", post, {"status": "rejected"})
+            if cmap: sheet.update("ContentMap", cmap, {"status": "Rejected"})
+            telegram.answer(cq["id"], "Rejected"); telegram.mark(post["tg_message_id"], "❌ Rejected")
+        elif action == "redo":
+            sheet.update("Posts", post, {"status": "redo"})
+            if cmap: sheet.update("ContentMap", cmap, {"status": "Redone"})
+            telegram.answer(cq["id"], "Remaking now (~10 min)"); telegram.mark(post["tg_message_id"], "🔁 Remaking…")
+            job = {"topic": post["topic"], "hook": post["hook"], "hook_type": post["hook_type"],
+                   "category": post["category"], "is_remake": post["is_remake"],
+                   "angle": "Fresh take: different examples and visuals than the previous draft"}
+            try:
+                make(sheet, job, f"{job_id}b" if not job_id.endswith("b") else job_id + "b")
+            except Exception as e:
+                telegram.send(f"🔁 Redo failed for {job_id}: {e}")
+    sheet.set_state("tg_offset", str(offset))
+
+
+def post_due(sheet):
+    for post in sheet.rows("Posts"):
+        if post["status"] != "approved" or not post["slot"] or parse_ts(post["slot"]) > now():
+            continue
+        meta = json.loads(post["description"] or "{}")
+        path = telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_post.mp4"))
+        links, changes = [], {}
+        try:
+            if P["youtube"] and not post["yt_id"]:
+                vid, status = youtube.upload_short(path, post["title"], meta.get("yt", ""), meta.get("tags", []))
+                changes["yt_id"] = vid
+                links.append(f"YouTube: https://youtube.com/shorts/{vid}")
+                if status != P["youtube_privacy"]:
+                    links.append(f"⚠ YouTube kept it {status.upper()} (API project not audited). "
+                                 f"Make it public: https://studio.youtube.com/video/{vid}/edit")
+            if P["instagram"] and not post["ig_id"]:
+                changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
+                links.append("Instagram: posted ✅")
+            prompt = meta.get("prompt", "")
+            if P.get("comment_prompt") and prompt:
+                text = LANG["comment"].format(prompt=prompt)
+                yt_id = changes.get("yt_id") or post["yt_id"]
+                if yt_id:
+                    try:
+                        youtube.post_comment(yt_id, text)
+                        links.append(f"💬 Prompt commented. Pin it (1 tap): https://studio.youtube.com/video/{yt_id}/comments")
+                    except Exception as e:
+                        links.append(f"⚠ YouTube comment failed: {str(e)[:150]}")
+                ig_id = changes.get("ig_id") or post["ig_id"]
+                if ig_id:
+                    try:
+                        instagram.comment(sheet, ig_id, text); links.append("💬 Prompt commented on Instagram")
+                    except Exception as e:
+                        links.append(f"⚠ Instagram comment failed: {str(e)[:150]}")
+            changes.update(status="posted", posted_at=now().isoformat(timespec="minutes"))
+        except Exception as e:
+            log.error("posting %s failed: %s", post["job_id"], e)
+            changes["notes"] = (post["notes"] + f" | post error: {e}")[-500:]
+            telegram.send(f"❗ Posting {post['job_id']} failed, will retry next run:\n{str(e)[:500]}")
+        sheet.update("Posts", post, changes)
+        if changes.get("status") == "posted":
+            cmap = sheet.find("ContentMap", "job_id", post["job_id"])
+            if cmap: sheet.update("ContentMap", cmap, {"status": "Made"})
+            telegram.send(f"🚀 Posted {post['job_id']} — {post['title']}\n" + "\n".join(links))
+
+
+def run(sheet):
+    handle_callbacks(sheet)
+    post_due(sheet)
