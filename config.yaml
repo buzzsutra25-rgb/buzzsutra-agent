@@ -48,6 +48,7 @@ research:
   outlier_ratio: 3.0               # views >= 3x channel median = outlier
   min_views: 20000                 # ignore tiny outliers
   hooks_per_day: 12                # outliers analysed by the Hook agent per day (spread across all channels)
+  hooks_minutes: 8                 # time limit for watching videos; the rest are analysed from their titles
 
 production:
   videos_per_day: 3
