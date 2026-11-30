@@ -1,7 +1,8 @@
-name: "Poll: approvals and posting"
+name: "Post: publish at slot times"
 on:
   schedule:
-    - cron: "*/30 1-17 * * *"   # every 30 min, 06:30-23:30 IST
+    - cron: "5 7,13 * * *"    # 12:35 and 18:35 IST (slots 12:30, 18:30)
+    - cron: "35 15 * * *"     # 21:05 IST (slot 21:00)
   workflow_dispatch: {}
 concurrency: {group: buzzsutra, cancel-in-progress: false}
 jobs:
