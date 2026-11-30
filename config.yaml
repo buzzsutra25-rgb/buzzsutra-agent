@@ -62,7 +62,9 @@ production:
 
 posting:
   timezone: "Asia/Kolkata"
-  slots: ["12:30", "18:30", "21:00"]   # approved videos go out at the next free slot
+  slots: ["12:30", "18:30", "21:00"]   # videos go out at the next free slot (keep in sync with poll.yml times)
+  require_approval: false          # false = post automatically; Telegram gets each video with a "Don't post" button
+  hold_flagged: true               # still hold a video for your ✅ if its fact check or frame check failed
   youtube: true
   youtube_privacy: "public"        # unaudited API projects get forced to private — see README
   comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)
