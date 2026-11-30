@@ -142,19 +142,59 @@ def test_hooks_fall_back_to_titles_when_video_fails(env, monkeypatch):
     assert sh.find("HookBank", "video_id", "v1")["hook_line"] == "Viral title 1"
 
 
-def test_gemini_switches_model_when_overloaded(monkeypatch):
+class _R:
+    def __init__(s, code, text): s.status_code, s.text = code, text
+    def json(s): return json.loads(s.text)
+    def raise_for_status(s): pass
+
+
+OK_BODY = '{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}'
+
+
+@pytest.fixture
+def gem(monkeypatch):
     os.environ["GEMINI_API_KEY"] = "AQ.test"
+    gemini._available.clear(); gemini._exhausted.clear()
+    monkeypatch.setattr(gemini.requests, "get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("offline")))
+    slept = []
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: slept.append(s))
     calls = []
-    class R:
-        def __init__(s, code, text): s.status_code, s.text = code, text
-        def json(s): return json.loads(s.text)
-    def post(url, headers=None, json=None, timeout=None):
-        calls.append(url.split("/models/")[1].split(":")[0])
-        return R(503, "{}") if "3.6" in url else R(200, '{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}')
-    monkeypatch.setattr(gemini.requests, "post", post)
-    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    def use(fn):
+        def post(url, headers=None, json=None, timeout=None):
+            m = url.split("/models/")[1].split(":")[0]; calls.append(m); return fn(m)
+        monkeypatch.setattr(gemini.requests, "post", post)
+    yield use, calls, slept
+    gemini._available.clear(); gemini._exhausted.clear()
+
+
+def test_gemini_daily_quota_switches_model_without_sleeping(gem):
+    use, calls, slept = gem
+    use(lambda m: _R(429, '{"retryDelay": "38495s"}') if m == "gemini-3.5-flash-lite" else _R(200, OK_BODY))
     assert gemini.text("hi") == "OK"
-    assert calls == ["gemini-3.6-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
+    assert calls == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] and slept == []
+    gemini.text("again")                                  # exhausted model is skipped for the rest of the run
+    assert calls[-1] == "gemini-3.1-flash-lite" and calls.count("gemini-3.5-flash-lite") == 1
+
+
+def test_gemini_overloaded_rotates(gem):
+    use, calls, slept = gem
+    use(lambda m: _R(503, "{}") if m == "gemini-3.5-flash-lite" else _R(200, OK_BODY))
+    assert gemini.text("hi") == "OK"
+    assert calls == ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+
+def test_gemini_all_quota_gone_gives_clear_error(gem):
+    use, calls, slept = gem
+    use(lambda m: _R(429, '{"retryDelay": "40000s"}'))
+    with pytest.raises(RuntimeError, match="out of free quota"):
+        gemini.text("hi")
+
+
+def test_gemini_resolves_real_model_ids(monkeypatch, gem):
+    body = json.dumps({"models": [{"name": "models/gemini-3.5-flash-lite-preview-11-2026", "supportedGenerationMethods": ["generateContent"]},
+                                  {"name": "models/gemini-3.6-flash", "supportedGenerationMethods": ["generateContent"]}]})
+    monkeypatch.setattr(gemini.requests, "get", lambda *a, **k: _R(200, body))
+    assert gemini.resolve("bulk") == ["gemini-3.5-flash-lite-preview-11-2026", "gemini-3.6-flash"]
 
 
 def test_outlier_math():
