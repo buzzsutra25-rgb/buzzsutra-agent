@@ -2,7 +2,7 @@
 import copy, datetime as dt, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
-from agent import sheets as sheetsmod, youtube, research, hooks, strategy, publish, analytics, script, produce, gemini, telegram, common, main
+from agent import sheets as sheetsmod, youtube, research, hooks, strategy, publish, analytics, script, produce, gemini, telegram, common, main, slots
 
 
 class FakeSheet:
@@ -59,7 +59,7 @@ fake_ask_json.fc = 0
 @pytest.fixture
 def env(monkeypatch, tmp_path):
     clock = {"now": dt.datetime(2026, 12, 1, 6, 0, tzinfo=common.TZ)}
-    for m in (common, research, publish, analytics, produce):
+    for m in (common, research, publish, analytics, produce, slots):
         monkeypatch.setattr(m, "now", lambda: clock["now"], raising=False)
     monkeypatch.setattr(common, "today", lambda: clock["now"].strftime("%Y-%m-%d"))
     for m in (research, hooks, strategy, analytics, produce, main):
@@ -92,7 +92,8 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(produce, "render", fake_render)
     sent, cbs = [], []
     monkeypatch.setattr(telegram, "send", lambda t: sent.append(t))
-    monkeypatch.setattr(telegram, "send_preview", lambda j, p, c: (len(sent) + 100, "file_" + j))
+    previews = []
+    monkeypatch.setattr(telegram, "send_preview", lambda j, p, c, auto=False: (previews.append((j, c, auto)) or len(previews) + 100, "file_" + j))
     monkeypatch.setattr(telegram, "updates", lambda off: [u for u in cbs if u["update_id"] >= off])
     monkeypatch.setattr(telegram, "answer", lambda *a: None)
     monkeypatch.setattr(telegram, "mark", lambda *a: None)
@@ -100,7 +101,8 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(telegram, "download", lambda fid, dest: (open(dest, "wb").write(b"x"), dest)[1])
     sh = FakeSheet()
     monkeypatch.setattr(main, "Sheet", lambda: sh)
-    return dict(sheet=sh, clock=clock, sent=sent, cbs=cbs, uploads=uploads, views=views, comments=comments)
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", True)   # each test sets the mode it checks
+    return dict(sheet=sh, clock=clock, sent=sent, cbs=cbs, uploads=uploads, views=views, comments=comments, previews=previews)
 
 
 def press(e, action, job, uid):
@@ -182,6 +184,35 @@ def test_full_loop(env):
     env["views"]["ytF"] = 100
     analytics.run(sh)
     assert sh.rows("Lessons")[-1]["lesson"].startswith("Question hooks")
+
+
+def test_auto_post_mode(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    fake_ask_json.fc = 1          # fact check passes first time -> no flags
+    main.daily()
+    posts = sh.rows("Posts")
+    assert [p["status"] for p in posts] == ["approved"] * 3
+    assert [p["slot"][11:16] for p in posts] == ["12:30", "18:30", "21:00"]
+    assert all(auto for _, _, auto in env["previews"]) and "Auto-posting at 12:30" in env["previews"][0][1]
+    press(env, "stop", posts[1]["job_id"], 1)                  # cancel the 18:30 one
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.run(sh)
+    st = {p["job_id"]: p["status"] for p in sh.rows("Posts")}
+    assert st[posts[0]["job_id"]] == "posted" and st[posts[1]["job_id"]] == "cancelled" and st[posts[2]["job_id"]] == "approved"
+    clock["now"] = clock["now"].replace(hour=21, minute=5)
+    publish.run(sh)
+    assert sh.find("Posts", "job_id", posts[2]["job_id"])["status"] == "posted" and len(env["uploads"]) == 2
+
+
+def test_auto_mode_holds_flagged_and_old_pending(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    sh.add("Posts", {"job_id": "old", "status": "pending", "notes": "", "tg_message_id": "1", "tg_file_id": "f", "description": "{}", "title": "t"})
+    sh.add("Posts", {"job_id": "bad", "status": "pending", "notes": "⚠ FACT CHECK not fully passed", "tg_message_id": "2", "tg_file_id": "f", "description": "{}", "title": "t"})
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    publish.run(sh)
+    assert sh.find("Posts", "job_id", "old")["status"] == "approved"     # made before the switch -> scheduled
+    assert sh.find("Posts", "job_id", "bad")["status"] == "pending"      # failed a check -> held for you
 
 
 def test_next_slot_skips_taken(env):
