@@ -15,10 +15,15 @@ def _call(parts, *, json_out=False, search=False, temperature=0.8, system=None):
         body["tools"] = [{"google_search": {}}]
     elif json_out:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    url = URL.format(m=CFG["gemini"]["model"])
     tries = CFG["gemini"]["max_retries"]
+    models = list(CFG["gemini"].get("models") or [CFG["gemini"]["model"]])
     for i in range(tries):
-        r = requests.post(url, params={"key": env("GEMINI_API_KEY")}, json=body, timeout=300)
+        url = URL.format(m=models[0])
+        r = requests.post(url, headers={"x-goog-api-key": env("GEMINI_API_KEY")}, json=body, timeout=300)
+        if r.status_code == 404 and len(models) > 1:  # model retired/renamed -> next one in the list
+            log.warning("Gemini model %s not available, falling back to %s", models[0], models[1])
+            models.pop(0)
+            continue
         if r.status_code in (429, 500, 503) and i < tries - 1:
             wait = 20 * (i + 1)
             m = re.search(r'"retryDelay":\s*"(\d+)s"', r.text)
