@@ -1,6 +1,7 @@
 """Hook agent: watches each outlier Short and saves how it starts into the HookBank.
 Also writes fresh hooks for remaking our own hits."""
-from .common import CFG, LANG, log, today
+import time
+from .common import CFG, LANG, log, today, jdump
 from . import gemini
 
 HOOK_TYPES = ["Question", "Shock stat", "Myth buster", "Story", "Mistake/Warning",
@@ -15,10 +16,17 @@ Return JSON with keys:
  "why_it_works": one sentence on why viewers keep watching."""
 
 
-def run(sheet):
-    pending = [o for o in sheet.rows("Outliers") if not o["hook_done"]]
+TITLES_PROMPT = f"""These are viral YouTube Shorts (title + views) from AI-tools channels. For Shorts, the title is
+usually the hook. For EACH video return its hook analysis.
+Return a JSON list, one object per video, same order, with keys:
+ "video_id", "hook_line" (the hook as it would be said, original language), "onscreen_text" (the title),
+ "hook_type" (one of {HOOK_TYPES}), "topic" (under 10 English words), "why_it_works" (one sentence).
+Videos: """
+
+
+def _order(pending):
+    """Best outliers first, round-robin across channels so every competitor gets analysed."""
     pending.sort(key=lambda o: -float(o["ratio"] or 0))
-    # round-robin across channels so every competitor gets analysed, best outliers first
     by_ch = {}
     for o in pending:
         by_ch.setdefault(o["channel_id"], []).append(o)
@@ -27,21 +35,45 @@ def run(sheet):
         for ch in list(by_ch):
             if by_ch[ch]:
                 order.append(by_ch[ch].pop(0))
-    done = 0
-    for o in order[: CFG["research"]["hooks_per_day"]]:
-        url = f"https://www.youtube.com/watch?v={o['video_id']}"
+    return order
+
+
+def _save(sheet, o, h, how):
+    sheet.add("HookBank", {"video_id": o["video_id"], "ratio": o["ratio"], "added": today(),
+                           **{k: h.get(k, "") for k in ("hook_line", "onscreen_text", "hook_type", "topic", "why_it_works")}})
+    sheet.update("Outliers", o, {"hook_done": how})
+
+
+def run(sheet):
+    R = CFG["research"]
+    todo = _order([o for o in sheet.rows("Outliers") if not o["hook_done"]])[: R["hooks_per_day"]]
+    budget = time.time() + 60 * R.get("hooks_minutes", 8)
+    watched, left = 0, []
+    for o in todo:
+        if time.time() > budget:      # Gemini slow/overloaded today -> stop watching, use titles for the rest
+            left.append(o)
+            continue
         try:
-            h = gemini.video_json(url, WATCH_PROMPT)
-            sheet.add("HookBank", {"video_id": o["video_id"], "ratio": o["ratio"], "added": today(),
-                                   **{k: h.get(k, "") for k in
-                                      ("hook_line", "onscreen_text", "hook_type", "topic", "why_it_works")}})
-            sheet.update("Outliers", o, {"hook_done": "yes"})
-            done += 1
+            _save(sheet, o, gemini.video_json(f"https://www.youtube.com/watch?v={o['video_id']}", WATCH_PROMPT), "yes")
+            watched += 1
         except Exception as e:
-            log.warning("hook analysis failed for %s: %s", o["video_id"], e)
-            sheet.update("Outliers", o, {"hook_done": "error"})
-    log.info("hooks: %d saved", done)
-    return done
+            log.warning("could not watch %s (%s), will use its title", o["video_id"], str(e)[:120])
+            left.append(o)
+    from_titles = 0
+    if left:  # one cheap text call covers all the rest
+        try:
+            items = [{"video_id": o["video_id"], "title": o["title"], "views": o["views"]} for o in left]
+            res = gemini.ask_json(TITLES_PROMPT + jdump(items), temperature=0.3)
+            by_id = {r.get("video_id"): r for r in (res if isinstance(res, list) else [])}
+            for o in left:
+                h = by_id.get(o["video_id"])
+                if h:
+                    _save(sheet, o, h, "title")
+                    from_titles += 1
+        except Exception as e:
+            log.warning("title-based hooks failed: %s", e)  # stays pending; retried tomorrow
+    log.info("hooks: %d watched, %d from titles", watched, from_titles)
+    return watched + from_titles
 
 
 def remake_hooks(sheet, post):
