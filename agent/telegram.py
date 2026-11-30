@@ -28,12 +28,15 @@ def send(text):
         call("sendMessage", chat_id=chat_id(), text=text[i:i + 3900], disable_web_page_preview=True)
 
 
-def send_preview(job_id, video_path, caption):
-    kb = {"inline_keyboard": [[
-        {"text": "✅ Approve", "callback_data": f"ok:{job_id}"},
-        {"text": "❌ Reject", "callback_data": f"no:{job_id}"},
-        {"text": "🔁 Redo", "callback_data": f"redo:{job_id}"},
-    ]]}
+def send_preview(job_id, video_path, caption, auto=False):
+    if auto:  # auto-post mode: one button to stop it before the slot
+        kb = {"inline_keyboard": [[{"text": "🛑 Don't post this", "callback_data": f"stop:{job_id}"}]]}
+    else:
+        kb = {"inline_keyboard": [[
+            {"text": "✅ Approve", "callback_data": f"ok:{job_id}"},
+            {"text": "❌ Reject", "callback_data": f"no:{job_id}"},
+            {"text": "🔁 Redo", "callback_data": f"redo:{job_id}"},
+        ]]}
     with open(video_path, "rb") as f:
         res = call("sendVideo", files={"video": f}, chat_id=chat_id(), caption=caption[:1000],
                    supports_streaming="true", reply_markup=json.dumps(kb))
