@@ -48,6 +48,10 @@ def fake_ask_json(prompt, search=False, **k):
     if "specific competitor report" in prompt:
         return {"per_channel": [{"channel": "TUC0", "summary": "Does X."}], "what_works": ["Question hooks 3x"],
                 "hook_formulas": ["Kya aap [x] jaante ho?"], "avoid": ["long intros"], "ideas": ["Resume — hook"]}
+    if "These are viral YouTube Shorts" in prompt:
+        items = json.loads(prompt[prompt.index("Videos: ") + 8:])
+        return [{"video_id": i["video_id"], "hook_line": i["title"], "onscreen_text": i["title"], "hook_type": "List",
+                 "topic": "t", "why_it_works": "w"} for i in items]
     if "FLOPPED" in prompt:
         return {"lesson": "Question hooks beat list hooks for you.", "evidence": "0.3x"}
     raise AssertionError(prompt[:80])
@@ -122,6 +126,35 @@ def test_off_topic_channel_dropped(env):
     research.scan(sh)
     assert sh.find("Channels", "channel_id", "UCoff")["source"] == "off-topic"
     assert not [o for o in sh.rows("Outliers") if o["video_id"].startswith("UUUCoff")]
+
+
+def test_hooks_fall_back_to_titles_when_video_fails(env, monkeypatch):
+    sh = env["sheet"]
+    for i in range(3):
+        sh.add("Outliers", {"video_id": f"v{i}", "channel_id": f"c{i}", "title": f"Viral title {i}", "views": "100000", "ratio": "5"})
+    def boom(url, p):
+        if url.endswith("v1"): raise RuntimeError("503 overloaded")
+        return {"hook_line": "watched", "hook_type": "Question"}
+    monkeypatch.setattr(gemini, "video_json", boom)
+    assert hooks.run(sh) == 3
+    done = {o["video_id"]: o["hook_done"] for o in sh.rows("Outliers")}
+    assert done == {"v0": "yes", "v1": "title", "v2": "yes"}
+    assert sh.find("HookBank", "video_id", "v1")["hook_line"] == "Viral title 1"
+
+
+def test_gemini_switches_model_when_overloaded(monkeypatch):
+    os.environ["GEMINI_API_KEY"] = "AQ.test"
+    calls = []
+    class R:
+        def __init__(s, code, text): s.status_code, s.text = code, text
+        def json(s): return json.loads(s.text)
+    def post(url, headers=None, json=None, timeout=None):
+        calls.append(url.split("/models/")[1].split(":")[0])
+        return R(503, "{}") if "3.6" in url else R(200, '{"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}')
+    monkeypatch.setattr(gemini.requests, "post", post)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    assert gemini.text("hi") == "OK"
+    assert calls == ["gemini-3.6-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
 
 
 def test_outlier_math():
