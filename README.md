@@ -1,14 +1,14 @@
 # BuzzSutra content agent
 
 A free, self-improving Shorts/Reels channel agent for **BuzzSutra** (free AI tools & hacks, videos in **English**; switch to Hinglish with one line: `channel.language` in `config.yaml`).
-It runs on GitHub Actions, uses Gemini's free tier, keeps everything in one Google Sheet, and asks you on Telegram before anything is posted.
+It runs on GitHub Actions, uses Gemini's free tier, keeps everything in one Google Sheet, and posts automatically (every video comes to your Telegram first, with a button to stop it).
 
 ## How it works (every day)
 
 | Time (IST) | What happens |
 |---|---|
-| 06:00 | **Research agent** tracks at least 12 (up to 20) AI-tools Shorts channels in **both English and Hinglish** (at least 6 of each; 3 Hinglish starting channels: AI CUBE, AI Tech Hindi, AI Guide Hindi, plus ones it finds by search). Winning Hinglish ideas are adapted into English, not copied word for word, reads their last 30 Shorts, flags outliers (≥3× the channel's normal views). **Hook agent** watches the top outliers and saves how they start (HookBank). **Strategy agent** picks 3 topics (1 remake of a past hit when available) using the content map, hook bank and lessons. **Script agent** writes each script, **Fact check** verifies claims with Google Search (sends back for rewrite up to 2×). Videos are **45–75 sec and complete**: where to open the tool, what to type, the result, a pro tip and a mistake to avoid, plus an on-screen **prompt card** and "The full prompt is in the comments" at the end. Video is rendered, **Frame check** runs, preview goes to your Telegram with ✅ ❌ 🔁. Every 7 days (and on day 1) you also get a full **competitor report**. |
-| Every 30 min, 06:30–23:30 | Reads your button taps. ✅ = posts at the next free slot (12:30 / 18:30 / 21:00), puts the **full prompt in the description and as the first comment**, and sends you a 1-tap link to pin that comment. 🔁 = remakes it right away. |
+| 06:00 | **Research agent** tracks at least 12 (up to 20) AI-tools Shorts channels in **both English and Hinglish** (at least 6 of each; 3 Hinglish starting channels: AI CUBE, AI Tech Hindi, AI Guide Hindi, plus ones it finds by search). Winning Hinglish ideas are adapted into English, not copied word for word, reads their last 30 Shorts, flags outliers (≥3× the channel's normal views). **Hook agent** watches the top outliers and saves how they start (HookBank). **Strategy agent** picks 3 topics (1 remake of a past hit when available) using the content map, hook bank and lessons. **Script agent** writes each script, **Fact check** verifies claims with Google Search (sends back for rewrite up to 2×). Videos are **45–75 sec and complete**: where to open the tool, what to type, the result, a pro tip and a mistake to avoid, plus an on-screen **prompt card** and "The full prompt is in the comments" at the end. Video is rendered, **Frame check** runs, preview goes to your Telegram. Every 7 days (and on day 1) you also get a full **competitor report**. |
+| 12:35 / 18:35 / 21:05 | **Posts automatically** at the slot times: uploads to YouTube, puts the full prompt in the description and as the first comment, and sends you a 1-tap link to pin it. Every video also comes to Telegram earlier with a **🛑 Don't post this** button, in case you want to stop one. A video whose fact check or frame check failed is **held** for your ✅ instead. Prefer approving everything yourself? Set `require_approval: true` in `config.yaml`. |
 | 22:00 | **Analytics agent** checks each post 3 days after posting vs your median. Hit (≥2×) → 3 new hooks queued for a remake. Flop (≤0.5×) → **Lesson agent** writes one lesson that the strategist must follow. Daily report on Telegram. |
 
 Your Google Sheet tabs: Channels, Outliers, HookBank, Insights (competitor reports), ContentMap, Ideas, Posts (every video + stats), Lessons, State.
@@ -22,8 +22,7 @@ All settings live in `config.yaml`. You can change them without touching the cod
 
 ### 1. GitHub repo
 Create a new repo `buzzsutra-agent`, then upload all files from this zip (including the `.github` folder).
-**Make it Public**, so that GitHub Actions minutes are free and unlimited. The code contains no passwords, because all keys go into Secrets, which stay hidden.
-(If you keep it private, change the poll schedule in `.github/workflows/poll.yml` to hourly (`0 1-17 * * *`) to stay within the 2,000 free minutes.)
+**Public or private both work.** Public = unlimited free GitHub Actions minutes; your keys are still safe because Secrets are encrypted and never shown. Private = 2,000 free minutes a month; this agent uses about 1,700, so it fits, with little room to spare.
 
 ### 2. Telegram bot (new bot, separate from MoneyMinute)
 1. In Telegram open **@BotFather** → `/newbot` → name it e.g. *BuzzSutra Agent* → copy the **token**.
@@ -71,7 +70,7 @@ Then run **Daily** once by hand to get your first 3 videos now, without waiting 
 
 ## Good to know
 - **YouTube may keep uploads Private.** Google forces API uploads from new, unaudited projects to Private. If that happens, the agent tells you on Telegram with a one-tap Studio link to make it Public. To remove this limit for good, apply for the free YouTube API audit (Google Cloud → YouTube API Services → Audit and Quota Extension form). Approval takes a few weeks.
-- **Music:** put royalty-free `.mp3` tracks (YouTube Studio → Audio library) into `agent/video/music/`. One is picked at random for each video. If the folder is empty, a built-in beat is used.
+- **Music:** put royalty-free `.mp3` tracks (YouTube Studio → Audio library) into `agent/video/music/`. One is picked at random for each video. If the folder is empty, videos are voice-only.
 - **Quotas:** 3 uploads/day use about half of YouTube's free 10,000 units a day, research uses about 300 (600 on day 1), and comments use 150.
 - **Pinning:** YouTube has no API for pinning comments, so the agent sends you a Studio link and pinning takes one tap. The prompt is also in the description. Gemini's free tier comfortably covers about 40 calls a day.
 - **Voice:** English uses the Microsoft voice en-IN-PrabhatNeural (male, Indian accent). Other choices you can set in `config.yaml` → `voice`: en-IN-NeerjaNeural (female, Indian), en-US-AndrewNeural, en-US-AvaNeural. If the voice service ever fails, an offline backup voice takes over and the preview says so.
