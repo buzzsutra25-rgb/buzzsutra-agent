@@ -1,0 +1,5 @@
+work/
+.cache/
+__pycache__/
+.pytest_cache/
+agent/video/_page_*.html
