@@ -28,9 +28,12 @@ def plan(sheet):
     report = insights.latest_summary(sheet)[:6000]
     k = n - len(jobs)
     if k > 0:
+        TREND_LINE = ("Use Google Search to check what AI tools/features are new or trending right now."
+                      if gemini.search_enabled() else
+                      "The outlier data below is live YouTube data from the last few weeks: use it to judge what is trending.")
         prompt = f"""You are the content strategist for the YouTube Shorts / Instagram Reels channel "{C['name']}".
 Niche: {C['niche']}. Audience: {C['audience']}. Today is {today()}.
-Use Google Search to check what AI tools/features are new or trending right now.
+{TREND_LINE}
 
 Pick {k} topics for today. Rules:
 - Each topic = ONE specific, real, free (or free-tier) AI tool/feature/trick that solves ONE everyday problem.
@@ -49,7 +52,7 @@ Return ONLY a JSON list of {k} objects with keys:
 "topic" (under 10 English words), "category" (jobs/studies/money/phone/business/creativity/daily life),
 "hook" (in {LANG['name']}, max 12 words, curiosity in <3 sec), "hook_type",
 "angle" (one sentence: what the viewer will see and get), "reference_video_id" (outlier it borrows from, or "")."""
-        picks = gemini.ask_json(prompt, search=True, temperature=0.9)
+        picks = gemini.ask_json(prompt, search=True, tier="quality", temperature=0.9)
         if isinstance(picks, dict):
             picks = picks.get("topics") or list(picks.values())[0]
         for p in picks[:k]:
