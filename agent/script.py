@@ -13,14 +13,14 @@ Return JSON:
  "ig_caption": "Instagram caption: 3-4 lines + '{ig_hint}' + 6-10 hashtags",
  "full_prompt": "the COMPLETE copy-paste prompt the viewer should use (can be long, 40-120 words, with [brackets] for parts they fill in). Empty string only if the topic truly has no prompt",
  "sources": ["official URLs backing the claims"],
- "scenes": [ ...7 to 10 scene objects... ]
+ "scenes": [ ...10 to 15 scene objects... ]
 }
 Every scene has "type", "vo" and "cap":
  - {vo_rule}
  - {cap_rule}
 Scene types (use the exact fields):
  {"type":"hook","title":"max 22 chars, CAPS ok","icon":"one emoji","badge":"max 24 chars (pain/curiosity)"}
- {"type":"statement","title":"max 30 chars, wrap 1-2 key words in *stars* to highlight","sub":"max 34 chars","stamp":"max 8 chars or empty"}
+ {"type":"statement","title":"max 30 chars, wrap 1-2 key words in *stars* to highlight","sub":"max 34 chars","stamp":"max 8 chars or empty","icon":"one emoji matching the point"}
  {"type":"step","pill":"STEP 1","title":"max 44 chars","chips":[{"icon":"emoji","label":"max 14 chars","tag":"max 8 chars"}]}   (1-3 chips)
  {"type":"chat","pill":"STEP 2","prompt":"short version of the prompt as typed, max 180 chars, asks for a SHORT answer","note":"max 34 chars tip"}
  {"type":"prompt_card","pill":"{copy}","title":"max 28 chars","text":"the full_prompt (or its key part, max 320 chars)"}
@@ -29,6 +29,8 @@ Scene types (use the exact fields):
  {"type":"cta","title":"max 26 chars with *stars*","button":"FOLLOW","sub":"max 34 chars"}
 CONTENT RULES (the viewer must be able to DO it after watching, nothing left out):
 - First scene = hook, last = cta. Total spoken words 110-170 (about 45-75 seconds).
+- PACE: fast cuts. Each scene's "vo" is ONE short line of 6-12 words (chat and prompt_card scenes up to 20).
+  If a point needs more words, split it into two scenes. Never keep one screen for a long sentence.
 - Give COMPLETE steps: where to open the tool (app/website name), exactly what to type or tap, what they will get,
   one pro tip, and one common mistake to avoid. No teaser-style gaps, no "aur bhi hai" without saying it.
 - If there is a prompt, include BOTH a "chat" demo scene and a "prompt_card" scene showing the full prompt.
@@ -95,10 +97,12 @@ def demo_answer(prompt):
 
 def validate(script):
     sc = script.get("scenes") or []
-    assert 6 <= len(sc) <= 11, f"{len(sc)} scenes"
+    assert 8 <= len(sc) <= 16, f"{len(sc)} scenes (need 10-15)"
     assert sc[0]["type"] == "hook" and sc[-1]["type"] == "cta", "must start with hook and end with cta"
     for s in sc:
         assert s.get("vo") and s.get("cap"), f"scene {s.get('type')} missing vo/cap"
+        lim = 26 if s["type"] in ("chat", "prompt_card") else 18
+        assert len(s["cap"].split()) <= lim, f"scene '{s['cap'][:40]}' has {len(s['cap'].split())} words: split it (max 12)"
     words = sum(len(s["cap"].split()) for s in sc)
     assert 90 <= words <= 190, f"{words} spoken words (need 110-170)"
 
