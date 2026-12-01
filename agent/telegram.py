@@ -43,6 +43,12 @@ def send_preview(job_id, video_path, caption, auto=False):
     return res["message_id"], res["video"]["file_id"]
 
 
+def send_file(path, caption="", kind="audio"):
+    method = {"audio": "sendAudio", "video": "sendVideo"}[kind]
+    with open(path, "rb") as f:
+        call(method, files={kind: f}, chat_id=chat_id(), caption=caption[:1000])
+
+
 def updates(offset):
     return call("getUpdates", offset=offset, timeout=0, allowed_updates=["callback_query"])
 
