@@ -57,9 +57,12 @@ production:
   videos_per_day: 3
   target_seconds: "45-75"          # fuller videos: complete steps, not just teasers
   remakes_per_day: 1               # of which, slots reserved for remaking hits (when available)
-  voice: "auto"                    # auto = en-IN-PrabhatNeural (English) / hi-IN-MadhurNeural (Hinglish).
-                                   # Other English options: en-IN-NeerjaNeural (female, Indian), en-US-AndrewNeural, en-US-AvaNeural
-  voice_rate: "+5%"
+  voice: "auto"                    # auto = en-US-AndrewNeural (English) / hi-IN-MadhurNeural (Hinglish).
+                                   # Other options: en-US-BrianNeural, en-GB-RyanNeural, en-IN-PrabhatNeural
+  voice_rate: "+10%"
+  sample_voices: ["en-US-AndrewNeural", "en-US-BrianNeural", "en-GB-RyanNeural"]
+  scene_gap: 0.08                  # seconds of silence between scenes
+  music_level: 0.2                 # music loudness vs voice (steady, no ducking)
   fallback_voice: "auto"           # offline Piper voice if the Edge voice fails
   max_fact_check_rounds: 2
   ai_frame_check: true             # Gemini looks at stills in addition to the layout check
