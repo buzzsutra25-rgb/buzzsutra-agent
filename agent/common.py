@@ -69,7 +69,7 @@ def jdump(o):
 LANGS = {
     "english": {
         "name": "English", "yt_lang": "en", "search_lang": "en",
-        "voice": "en-IN-PrabhatNeural", "fallback_voice": "en_US-ryan",
+        "voice": "en-US-AndrewNeural", "fallback_voice": "en_US-ryan",
         "vo_rule": '"vo": what the voice says, in simple spoken English (short sentences, no emojis, no symbols).',
         "cap_rule": '"cap": the SAME sentence (on-screen captions).',
         "copy": "COPY THIS", "prompt_title": "Use this prompt", "comment_hint": "👇 Full prompt in the comments",
