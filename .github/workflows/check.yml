@@ -1,8 +1,15 @@
-name: "Setup check (run once)"
-on: {workflow_dispatch: {}}
+name: "Setup check / samples"
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "check = test connections; samples = send 3 voice samples + a test video to Telegram"
+        type: choice
+        options: [check, samples]
+        default: check
 jobs:
   run:
-    timeout-minutes: 10
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,4 +31,4 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python -m agent.main check
+        run: python -m agent.main ${{ inputs.task || 'check' }}
