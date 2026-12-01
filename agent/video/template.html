@@ -138,12 +138,10 @@ DATA.scenes.forEach(s=>{
 function show(s,t){
   const a=s.start, b=s.end, l=t-a, d=Math.max(0.5,b-a), vis=t>=a && t<b;
   if(!vis){ s.el.style.opacity=0; return false; }
-  const inn=eo(l/0.14);                                   // quick cut-in (no slow fades)
-  let punch=0; (s.beats||[]).forEach(bt=>{ const k=t-bt; if(k>=0&&k<0.35) punch=Math.max(punch,(1-k/0.35)); });
-  const zoom=1+0.07*(l/d)+0.035*punch*punch;             // always moving: slow push-in + a punch on every caption beat
-  const dx=10*Math.sin(t*0.9+s.start), dy=8*Math.cos(t*0.7+s.start);
+  const inn=eo(l/0.15);                                   // quick cut-in (no slow fades)
+  const zoom=1+0.025*(l/d);                               // very gentle, steady push-in; no pulsing, no wobble
   s.el.style.opacity=inn;
-  s.el.style.transform=`translate(${dx}px,${dy+(1-inn)*40}px) scale(${(0.9+0.1*inn)*zoom})`;
+  s.el.style.transform=`translateY(${(1-inn)*30}px) scale(${(0.97+0.03*inn)*zoom})`;
   if(s.words&&s.words.length){ const span=Math.max(0.4,Math.min(d*0.45,(s.vo_end-s.start)*0.6));
     s.words.forEach((w,i)=>{ const k=(l-0.05-span*i/s.words.length)/0.2; w.style.opacity=eo(k); w.style.transform=`translateY(${(1-eo(k))*30}px) scale(${0.7+0.3*back(k)})`; }); }
   const ic=$('.ficon',s.el); if(ic){ const k=(l-d*0.45)/0.3; ic.style.opacity=eo(k); ic.style.transform=`scale(${back(k)}) rotate(${8*Math.sin(t*3)}deg)`; }
