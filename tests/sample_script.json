@@ -1,32 +1,138 @@
 {
  "title": "Fix your resume in 2 minutes with free AI 🔥 #shorts",
  "description": "Turn weak resume lines into strong, number-backed achievements using any free AI chatbot.\nStep 1: open ChatGPT or Gemini. Step 2: paste one weak line with the prompt below. Step 3: match keywords from the job description.\nPro tip: only use real numbers.\nSource: chatgpt.com, gemini.google.com",
- "tags": ["ai tools", "resume tips", "chatgpt prompts", "gemini ai", "job hunting", "ai hacks"],
+ "tags": [
+  "ai tools",
+  "resume tips",
+  "chatgpt prompts",
+  "gemini ai",
+  "job hunting",
+  "ai hacks"
+ ],
  "ig_caption": "Your resume, upgraded in 2 minutes 🤖\nSave this for your next job application.\nFull prompt in the comments 👇\n#aitools #resume #chatgpt #gemini #jobsearch #careertips",
  "full_prompt": "You are an expert recruiter. Here is one line from my resume: \"[paste your line]\". Rewrite it as a strong achievement bullet that starts with an action verb and shows a measurable result. My real numbers are: [your sales/team/time numbers]. Give me 3 options, each under 20 words.",
- "sources": ["https://chatgpt.com", "https://gemini.google.com"],
+ "sources": [
+  "https://chatgpt.com",
+  "https://gemini.google.com"
+ ],
  "scenes": [
-  {"type": "hook", "title": "SENDING RESUMES...", "icon": "📄", "badge": "Interview calls: 0",
-   "vo": "Sending resumes but getting zero interview calls?", "cap": "Sending resumes but getting zero interview calls?"},
-  {"type": "statement", "title": "This *FREE AI* trick", "sub": "fixes it in 2 minutes", "stamp": "2 MIN",
-   "vo": "This free AI trick fixes your resume in just two minutes.", "cap": "This free AI trick fixes your resume in just two minutes."},
-  {"type": "step", "pill": "STEP 1", "title": "Open any *FREE* AI chatbot",
-   "chips": [{"icon": "💬", "label": "ChatGPT", "tag": "FREE"}, {"icon": "✨", "label": "Gemini", "tag": "FREE"}],
-   "vo": "Step one. Open any free AI chatbot, like ChatGPT or Gemini.", "cap": "Step one. Open any free AI chatbot, like ChatGPT or Gemini."},
-  {"type": "chat", "pill": "STEP 2", "prompt": "Make this resume line stronger with numbers, in one line: \"Handled sales in my area.\"",
+  {
+   "type": "hook",
+   "title": "SENDING RESUMES...",
+   "icon": "📄",
+   "badge": "Interview calls: 0",
+   "vo": "Sending resumes but getting zero interview calls?",
+   "cap": "Sending resumes but getting zero interview calls?"
+  },
+  {
+   "type": "statement",
+   "title": "This *FREE AI* trick",
+   "sub": "fixes it in 2 minutes",
+   "stamp": "2 MIN",
+   "icon": "⚡",
+   "vo": "This free AI trick fixes it in two minutes.",
+   "cap": "This free AI trick fixes it in two minutes."
+  },
+  {
+   "type": "step",
+   "pill": "STEP 1",
+   "title": "Open any *FREE* AI chatbot",
+   "chips": [
+    {
+     "icon": "💬",
+     "label": "ChatGPT",
+     "tag": "FREE"
+    },
+    {
+     "icon": "✨",
+     "label": "Gemini",
+     "tag": "FREE"
+    }
+   ],
+   "vo": "Step one. Open ChatGPT or Gemini. Both are free.",
+   "cap": "Step one. Open ChatGPT or Gemini. Both are free."
+  },
+  {
+   "type": "chat",
+   "pill": "STEP 2",
+   "prompt": "Make this resume line stronger with numbers, in one line: \"Handled sales in my area.\"",
    "answer": "Grew area sales by 32% in 12 months by onboarding 45 new retailers and improving repeat orders.",
    "note": "Use your real numbers",
-   "vo": "Step two. Paste one weak line from your resume, and ask the AI to make it stronger with numbers.", "cap": "Step two. Paste one weak line from your resume, and ask the AI to make it stronger with numbers."},
-  {"type": "prompt_card", "pill": "COPY THIS", "title": "Use this exact prompt",
+   "vo": "Step two. Paste one weak line, and ask for a stronger version with numbers.",
+   "cap": "Step two. Paste one weak line, and ask for a stronger version with numbers."
+  },
+  {
+   "type": "before_after",
+   "pill": "RESULT",
+   "before": "Handled sales in my area.",
+   "after": "Grew area sales by *32%* in *12 months* with *45 new retailers*",
+   "vo": "Look at that. A boring line became a real achievement.",
+   "cap": "Look at that. A boring line became a real achievement."
+  },
+  {
+   "type": "prompt_card",
+   "pill": "COPY THIS",
+   "title": "Use this exact prompt",
    "text": "You are an expert recruiter. Here is one line from my resume: \"[paste your line]\". Rewrite it as a strong achievement bullet that starts with an action verb and shows a measurable result. My real numbers are: [your sales/team/time numbers]. Give me 3 options, each under 20 words.",
-   "vo": "Here is the full prompt. Fill in the brackets with your line and your real numbers, and ask for three options.", "cap": "Here is the full prompt. Fill in the brackets with your line and your real numbers, and ask for three options."},
-  {"type": "before_after", "pill": "RESULT", "before": "Handled sales in my area.", "after": "Grew area sales by *32%* in *12 months* with *45 new retailers*",
-   "vo": "Look at that. A boring line just became a strong achievement.", "cap": "Look at that. A boring line just became a strong achievement."},
-  {"type": "checklist", "pill": "STEP 3", "title": "Match the job description", "items": ["Paste the job description", "Ask for the top keywords", "Add them to your *resume*"],
-   "vo": "Step three. Paste the job description, ask for its top keywords, and add them to your resume.", "cap": "Step three. Paste the job description, ask for its top keywords, and add them to your resume."},
-  {"type": "checklist", "pill": "PRO TIP", "title": "Don't make this mistake", "items": ["Never use fake numbers", "Start with an action verb", "One resume per *job*"],
-   "vo": "Pro tip. Never add fake numbers, recruiters will catch it. Start every bullet with an action verb, and tailor your resume for each job.", "cap": "Pro tip. Never add fake numbers, recruiters will catch it. Start every bullet with an action verb, and tailor your resume for each job."},
-  {"type": "cta", "title": "*1 FREE* AI hack daily", "button": "FOLLOW", "sub": "Full prompt in the comments 👇",
-   "vo": "The full prompt is in the comments. Copy it, and follow for a new AI hack every day.", "cap": "The full prompt is in the comments. Copy it, and follow for a new AI hack every day."}
+   "vo": "Here's the full prompt. Fill the brackets with your line and real numbers.",
+   "cap": "Here's the full prompt. Fill the brackets with your line and real numbers."
+  },
+  {
+   "type": "statement",
+   "title": "Ask for *3 options*",
+   "sub": "then pick the best one",
+   "icon": "🎯",
+   "vo": "Ask for three options, then pick the one that sounds like you.",
+   "cap": "Ask for three options, then pick the one that sounds like you."
+  },
+  {
+   "type": "checklist",
+   "pill": "STEP 3",
+   "title": "Match the job description",
+   "items": [
+    "Paste the job description",
+    "Ask for the top keywords",
+    "Add them to your *resume*"
+   ],
+   "vo": "Step three. Paste the job description and ask for its top keywords.",
+   "cap": "Step three. Paste the job description and ask for its top keywords."
+  },
+  {
+   "type": "statement",
+   "title": "Add the *keywords*",
+   "sub": "so the ATS shortlists you",
+   "icon": "🔑",
+   "vo": "Add those keywords to your resume, so filters shortlist you.",
+   "cap": "Add those keywords to your resume, so filters shortlist you."
+  },
+  {
+   "type": "statement",
+   "title": "Never use *fake numbers*",
+   "sub": "recruiters will check",
+   "stamp": "❌",
+   "icon": "🚫",
+   "vo": "One mistake to avoid. Never add fake numbers. Recruiters check.",
+   "cap": "One mistake to avoid. Never add fake numbers. Recruiters check."
+  },
+  {
+   "type": "checklist",
+   "pill": "PRO TIP",
+   "title": "Before you apply",
+   "items": [
+    "Start with an action verb",
+    "One resume per *job*",
+    "Keep bullets under 2 lines"
+   ],
+   "vo": "Pro tip. Start every bullet with an action verb, and tailor each resume.",
+   "cap": "Pro tip. Start every bullet with an action verb, and tailor each resume."
+  },
+  {
+   "type": "cta",
+   "title": "*1 FREE* AI hack daily",
+   "button": "FOLLOW",
+   "sub": "Full prompt in the comments 👇",
+   "vo": "The full prompt is in the comments. Follow for a new AI hack every day.",
+   "cap": "The full prompt is in the comments. Follow for a new AI hack every day."
+  }
  ]
 }
