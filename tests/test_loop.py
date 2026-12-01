@@ -299,3 +299,6 @@ def test_script_validate():
     bad = copy.deepcopy(SAMPLE); bad["scenes"] = bad["scenes"][1:]
     with pytest.raises(AssertionError):
         script.validate(bad)
+    slow = copy.deepcopy(SAMPLE); slow["scenes"][1]["cap"] = " ".join(["word"] * 25)
+    with pytest.raises(AssertionError, match="split it"):
+        script.validate(slow)
