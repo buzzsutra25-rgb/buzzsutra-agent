@@ -56,6 +56,9 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:#0b0a12;font-fam
  text-shadow:0 6px 0 #000,0 0 18px rgba(0,0,0,.9);-webkit-text-stroke:3px #000;paint-order:stroke fill}
 #cap .w{display:inline-block;margin:0 10px}
 #cap .on{color:#ffb020}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.wd{display:inline-block;white-space:pre}
+.ficon{position:absolute;right:30px;bottom:40px;font-size:170px;opacity:0}
 </style></head>
 <body>
 <div id="bg"></div><div class="blob" id="b1"></div><div class="blob" id="b2"></div>
@@ -63,6 +66,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:#0b0a12;font-fam
 <div id="brand"></div>
 <div id="stage"></div>
 <div id="cap"></div>
+<div id="flash"></div>
 <script>
 const DATA = __DATA__;            // {brand:[a,b], total, scenes:[{...script scene, start, vo_end, end}]}
 const $ = (s, el=document) => el.querySelector(s);
@@ -77,7 +81,7 @@ $('#brand').innerHTML = esc(DATA.brand[0]) + '<b>' + esc(DATA.brand[1]) + '</b>'
 // ---------- build scenes ----------
 const B = {
  hook:s=>`<div class="big fit" data-h="300">${hl(s.title)}</div><div class="icon">${esc(s.icon||'🤖')}</div><div class="badge fit" data-h="150">${hl(s.badge)}</div>`,
- statement:s=>`<div class="big fit" data-h="420">${hl(s.title)}</div>${s.sub?`<div class="sub fit" data-h="200">${hl(s.sub)}</div>`:''}${s.stamp?`<div class="stamp">${esc(s.stamp)}</div>`:''}`,
+ statement:s=>`<div class="big fit" data-h="420">${hl(s.title)}</div>${s.sub?`<div class="sub fit" data-h="200">${hl(s.sub)}</div>`:''}${s.stamp?`<div class="stamp">${esc(s.stamp)}</div>`:''}${s.icon?`<div class="ficon">${esc(s.icon)}</div>`:''}`,
  step:s=>`<div class="pill">${esc(s.pill)}</div><div class="h2 fit" data-h="250">${hl(s.title)}</div>
    <div class="chips">${(s.chips||[]).slice(0,3).map(c=>`<div class="chip"><div class="e">${esc(c.icon)}</div><div class="lb fit" data-h="130">${esc(c.label)}</div>${c.tag?`<div class="tg">${esc(c.tag)}</div>`:''}</div>`).join('')}</div>`,
  chat:s=>`<div class="pill">${esc(s.pill)}</div><div class="win"><div class="bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; ${esc(L.chat)}</div>
@@ -98,6 +102,12 @@ DATA.scenes.forEach((s,i)=>{
   el.innerHTML=(B[s.type]||B.statement)(s); stage.appendChild(el); s.el=el;
   if(s.type==='chat'){ s.u=$('.u',el); s.ty=$('.typing',el); s.a=$('.a',el); s.no=$('.note',el); }
 });
+
+// ---------- titles reveal word by word ----------
+function splitWords(el){ const walk=n=>{ [...n.childNodes].forEach(c=>{ if(c.nodeType===3){ const f=document.createDocumentFragment();
+    c.textContent.split(/(\s+)/).forEach(p=>{ if(!p) return; if(/^\s+$/.test(p)) f.appendChild(document.createTextNode(p)); else { const sp=document.createElement('span'); sp.className='wd'; sp.textContent=p; f.appendChild(sp);} });
+    c.replaceWith(f);} else walk(c); }); }; walk(el); }
+DATA.scenes.forEach(s=>{ s.el.querySelectorAll('.big,.h2').forEach(splitWords); s.words=[...s.el.querySelectorAll('.big .wd,.h2 .wd')]; });
 
 // ---------- shrink text that doesn't fit its box ----------
 function fitAll(){
@@ -121,23 +131,30 @@ DATA.scenes.forEach(s=>{
   let acc=0;
   for(let i=0;i<words.length;i+=3){
     const ws=words.slice(i,i+3).map(w=>{const st=s.start+dur*acc/total; acc+=w.length; return {w,st,en:s.start+dur*acc/total};});
-    CAPS.push({ws,st:ws[0].st,en:ws[ws.length-1].en});
+    CAPS.push({ws,st:ws[0].st,en:ws[ws.length-1].en}); (s.beats=s.beats||[]).push(ws[0].st);
   }
 });
 
 function show(s,t){
-  const a=s.start, b=s.end, inn=eo((t-a)/0.32), out=1-eo((t-(b-0.2))/0.2);
-  const vis=t>=a && t<=b; s.el.style.opacity=vis?Math.min(inn,out):0;
-  s.el.style.transform=`translateY(${(1-inn)*60-(1-out)*60}px) scale(${0.94+0.06*inn})`;
-  return vis;
+  const a=s.start, b=s.end, l=t-a, d=Math.max(0.5,b-a), vis=t>=a && t<b;
+  if(!vis){ s.el.style.opacity=0; return false; }
+  const inn=eo(l/0.14);                                   // quick cut-in (no slow fades)
+  let punch=0; (s.beats||[]).forEach(bt=>{ const k=t-bt; if(k>=0&&k<0.35) punch=Math.max(punch,(1-k/0.35)); });
+  const zoom=1+0.07*(l/d)+0.035*punch*punch;             // always moving: slow push-in + a punch on every caption beat
+  const dx=10*Math.sin(t*0.9+s.start), dy=8*Math.cos(t*0.7+s.start);
+  s.el.style.opacity=inn;
+  s.el.style.transform=`translate(${dx}px,${dy+(1-inn)*40}px) scale(${(0.9+0.1*inn)*zoom})`;
+  if(s.words&&s.words.length){ const span=Math.max(0.4,Math.min(d*0.45,(s.vo_end-s.start)*0.6));
+    s.words.forEach((w,i)=>{ const k=(l-0.05-span*i/s.words.length)/0.2; w.style.opacity=eo(k); w.style.transform=`translateY(${(1-eo(k))*30}px) scale(${0.7+0.3*back(k)})`; }); }
+  const ic=$('.ficon',s.el); if(ic){ const k=(l-d*0.45)/0.3; ic.style.opacity=eo(k); ic.style.transform=`scale(${back(k)}) rotate(${8*Math.sin(t*3)}deg)`; }
+  return true;
 }
 
 const A = {
- hook(s,l,d,t){ const [ti,ic,bd]=s.el.children; ti.style.transform=`scale(${back(l/0.4)})`;
+ hook(s,l,d,t){ const [ti,ic,bd]=s.el.children;
    ic.style.transform=`translateY(${(1-eo((l-0.15)/0.45))*-140+10*Math.sin(t*3)}px) rotate(${-6+4*Math.sin(t*2)}deg)`; ic.style.opacity=eo((l-0.15)/0.3);
    const k=l-Math.min(1.2,d*0.45); bd.style.opacity=eo(k/0.25); bd.style.transform=`scale(${back(k/0.35)}) translateX(${k>0&&k<0.6?Math.sin(k*60)*14*(1-k/0.6):0}px)`; },
- statement(s,l,d,t){ const ti=s.el.children[0]; ti.style.transform=`scale(${back(l/0.4)})`;
-   const sb=$('.sub',s.el); if(sb) sb.style.opacity=eo((l-0.3)/0.3);
+ statement(s,l,d,t){ const sb=$('.sub',s.el); if(sb) sb.style.opacity=eo((l-0.3)/0.3);
    const st=$('.stamp',s.el); if(st) st.style.transform=`rotate(-12deg) scale(${l<0.6?0:back((l-0.6)/0.35)*(1+0.04*Math.sin(t*6))})`; },
  step(s,l,d,t){ const cs=s.el.querySelectorAll('.chip'); cs.forEach((c,i)=>{const x=(l-(0.6+i*Math.max(0.5,d*0.5/cs.length)))/0.4;
    c.style.opacity=eo(x); c.style.transform=`translateY(${(1-eo(x))*80}px) scale(${0.8+0.2*back(x)})`;}); },
@@ -157,7 +174,7 @@ const A = {
    x.style.opacity=eo(k); x.style.transform=`translateX(${(1-eo(k))*-120}px)`; $('.ck',x).style.transform=`scale(${back(k)})`;}); },
  prompt_card(s,l,d,t){ const c=$('.pcard',s.el); c.style.opacity=eo((l-0.3)/0.35); c.style.transform=`translateY(${(1-eo((l-0.3)/0.4))*90}px)`;
    const m=$('.cmt',s.el); m.style.opacity=eo((l-d*0.55)/0.3); m.style.transform=`translateY(${6*Math.sin(t*5)}px)`; },
- cta(s,l,d,t){ const p=(Math.sin(t*5)+1)/2, f=$('.follow',s.el); s.el.children[0].style.transform=`scale(${back(l/0.4)})`;
+ cta(s,l,d,t){ const p=(Math.sin(t*5)+1)/2, f=$('.follow',s.el);
    f.style.transform=`scale(${back((l-0.5)/0.4)*(1+0.05*p)})`; f.style.boxShadow=`0 0 0 ${20*p}px rgba(255,45,85,${0.35*(1-p)})`; },
 };
 
@@ -168,8 +185,9 @@ function render(t){
   $('#bg').style.backgroundPosition=`0 ${t*18}px`;
   DATA.scenes.forEach((s,i)=>{
     const last=i===DATA.scenes.length-1; const end=last?DATA.total:s.end;
-    if(show({...s,end},t)) (A[s.type]||A.statement)(s,t-s.start,s.end-s.start,t);
+    if(show(Object.assign(s,{end:end}),t)) (A[s.type]||A.statement)(s,t-s.start,end-s.start,t);
   });
+  let fl=0; DATA.scenes.slice(1).forEach(sc=>{ const k=t-sc.start; if(k>=0&&k<0.12) fl=Math.max(fl,0.18*(1-k/0.12)); }); $('#flash').style.opacity=fl;
   const g=CAPS.find(c=>t>=c.st-0.05&&t<c.en+0.15); const cap=$('#cap');
   if(g){ cap.innerHTML=g.ws.map(w=>`<span class="w ${t>=w.st?'on':''}">${esc(w.w)}</span>`).join(' ');
     cap.style.transform=`scale(${0.85+0.15*back((t-g.st+0.05)/0.18)})`; cap.style.opacity=1; }
