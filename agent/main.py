@@ -39,6 +39,28 @@ def report_now():
     research.run(sheet); hooks.run(sheet); insights.report(sheet)
 
 
+def samples():
+    """Sends 3 voice samples + 1 test video (sample script, current settings) to Telegram. Posts nothing."""
+    import json, os, tempfile, wave
+    import numpy as np
+    from .video import audio, render
+    line = ("Sending resumes but getting zero interview calls? This free AI trick fixes it in two minutes. "
+            "Step one. Open ChatGPT or Gemini. Both are free.")
+    d = tempfile.mkdtemp()
+    for i, v in enumerate(CFG["production"].get("sample_voices", []), 1):
+        a, used = audio.speak(line, voice=v)
+        p = os.path.join(d, f"{i}-{v}.wav")
+        with wave.open(p, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(audio.SR)
+            w.writeframes((a / (np.abs(a).max() + 1e-9) * 0.9 * 32767).astype(np.int16).tobytes())
+        telegram.send_file(p, f"Voice {i}: {v}" + ("" if used == "edge" else " (Edge failed, offline voice)"))
+    script = json.load(open(os.path.join(os.path.dirname(__file__), "..", "tests", "sample_script.json"), encoding="utf-8"))
+    out = os.path.join(d, "sample.mp4")
+    res = render.render(script, out)
+    telegram.send_file(out, f"🎬 Test video with the new pacing + music ({res['total']:.0f}s, voice: {res['voice']}). "
+                       "Not posted. Reply in Claude with the voice number you like.", kind="video")
+
+
 def check():
     """Setup check: every connection, without posting anything."""
     Sheet()  # creates the tabs + headers
@@ -54,7 +76,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "daily"
     try:
         {"daily": daily, "poll": lambda: publish.run(Sheet()), "analytics": lambda: analytics.run(Sheet()),
-         "report": report_now,
+         "report": report_now, "samples": samples,
          "check": check}[cmd]()
     except Exception as e:
         log.error(traceback.format_exc())
