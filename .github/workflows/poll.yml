@@ -1,8 +1,8 @@
 name: "Post: publish at slot times"
 on:
   schedule:
-    - cron: "5 7,13 * * *"    # 12:35 and 18:35 IST (slots 12:30, 18:30)
-    - cron: "35 15 * * *"     # 21:05 IST (slot 21:00)
+    - cron: "*/30 * * * *"    # every 30 min: posts each video soon after its slot (12:30, 18:30, 21:00 IST),
+                              # answers your Telegram buttons, retries videos that failed in the daily run
   workflow_dispatch: {}
 concurrency: {group: buzzsutra, cancel-in-progress: false}
 jobs:
