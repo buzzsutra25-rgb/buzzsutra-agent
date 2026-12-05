@@ -52,6 +52,8 @@ def fake_ask_json(prompt, search=False, **k):
         items = json.loads(prompt[prompt.index("Videos: ") + 8:])
         return [{"video_id": i["video_id"], "hook_line": i["title"], "onscreen_text": i["title"], "hook_type": "List",
                  "topic": "t", "why_it_works": "w"} for i in items]
+    if "You judge YouTube Shorts titles" in prompt:
+        return {"scores": [], "best": 1}
     if "FLOPPED" in prompt:
         return {"lesson": "Question hooks beat list hooks for you.", "evidence": "0.3x"}
     raise AssertionError(prompt[:80])
@@ -76,14 +78,26 @@ def env(monkeypatch, tmp_path):
     # YouTube
     monkeypatch.setattr(youtube, "search_short_channels", lambda q, a, lang="en": {f"UC{lang}{i}": f"Chan{i}" for i in range(4)})
     monkeypatch.setattr(youtube, "channel_by_handle", lambda h: "UChandle")
+    monkeypatch.setattr(youtube, "search_trending", lambda q, a, lang="en": [f"tr{lang}{q.replace(' ', '_')}{i}" for i in range(3)])
     comments = []
     monkeypatch.setattr(youtube, "post_comment", lambda vid, text: comments.append((vid, text)) or "c1")
     monkeypatch.setattr(youtube, "channels_info", lambda ids: {i: {"title": "T" + i, "subscribers": 50000, "uploads": "UU" + i} for i in ids})
     monkeypatch.setattr(youtube, "recent_videos", lambda pl, limit=50: [f"{pl}v{j}" for j in range(30)])
 
     def vinfo(ids):
-        return [{"video_id": v, "channel_id": "c", "title": ("DD News bulletin " if v.startswith("UUUCoff") else "Free AI tool ") + v, "published": "2026-11-25T00:00:00Z", "seconds": 40,
-                 "views": 500000 if v.endswith("v3") else 10000 + j, "likes": 0, "comments": 0} for j, v in enumerate(ids)]
+        out = []
+        for j, v in enumerate(ids):
+            if v.startswith("tr"):   # trending search results: i=0 big AI Short, i=1 too small, i=2 not about AI
+                i = int(v[-1])
+                out.append({"video_id": v, "channel_id": "ch" + v, "channel": "Chan " + v, "text": "",
+                            "title": "Cricket highlights today" if i == 2 else "Fix bad audio with AI " + v,
+                            "published": "2026-11-29T06:00:00+05:30", "seconds": 35,
+                            "views": 20000 if i == 1 else 400000, "likes": 0, "comments": 0})
+                continue
+            out.append({"video_id": v, "channel_id": "c", "channel": "", "text": "",
+                        "title": ("DD News bulletin " if v.startswith("UUUCoff") else "Free AI tool ") + v, "published": "2026-11-25T00:00:00Z", "seconds": 40,
+                        "views": 500000 if v.endswith("v3") else 10000 + j, "likes": 0, "comments": 0})
+        return out
     monkeypatch.setattr(youtube, "videos_info", vinfo)
     uploads = []
     monkeypatch.setattr(youtube, "upload_short", lambda p, t, d, tags: (uploads.append(t) or f"yt{len(uploads)}", "public"))
@@ -92,11 +106,15 @@ def env(monkeypatch, tmp_path):
                                                                    "yt_likes": 1, "yt_shares": 0, "yt_subs": 0})
     # render + telegram
     def fake_render(sc, out, stills_dir=None):
-        open(out, "wb").write(b"mp4"); return {"total": 38, "voice": "edge", "layout_problems": [], "stills": []}
+        open(out, "wb").write(b"mp4"); cv = out + "_cover.jpg"; open(cv, "wb").write(b"jpg")
+        return {"total": 38, "voice": "edge", "layout_problems": [], "stills": [], "cover": cv}
     monkeypatch.setattr(produce, "render", fake_render)
     sent, cbs = [], []
     monkeypatch.setattr(telegram, "send", lambda t: sent.append(t))
     previews = []
+    monkeypatch.setattr(telegram, "send_photo", lambda p, c="": "photo_" + os.path.basename(p))
+    thumbs = []
+    monkeypatch.setattr(youtube, "set_thumbnail", lambda vid, p: thumbs.append(vid))
     monkeypatch.setattr(telegram, "send_preview", lambda j, p, c, auto=False: (previews.append((j, c, auto)) or len(previews) + 100, "file_" + j))
     monkeypatch.setattr(telegram, "updates", lambda off: [u for u in cbs if u["update_id"] >= off])
     monkeypatch.setattr(telegram, "answer", lambda *a: None)
@@ -106,7 +124,7 @@ def env(monkeypatch, tmp_path):
     sh = FakeSheet()
     monkeypatch.setattr(main, "Sheet", lambda: sh)
     monkeypatch.setitem(common.CFG["posting"], "require_approval", True)   # each test sets the mode it checks
-    return dict(sheet=sh, clock=clock, sent=sent, cbs=cbs, uploads=uploads, views=views, comments=comments, previews=previews)
+    return dict(sheet=sh, clock=clock, sent=sent, cbs=cbs, uploads=uploads, views=views, comments=comments, previews=previews, thumbs=thumbs)
 
 
 def press(e, action, job, uid):
@@ -215,7 +233,7 @@ def test_full_loop(env):
     main.daily()
     langs = [c["lang"] for c in sh.rows("Channels")]
     assert langs.count("hi") == 6 and langs.count("en") == 4                   # 3 Hinglish seeds + 3 found; 4 English found
-    assert len(sh.t["Outliers"]) == 10 and len(sh.t["HookBank"]) == 10
+    assert len(sh.t["Outliers"]) == 10 + 6 and len(sh.t["HookBank"]) == 12  # 10 channel outliers + 6 trending; 12 hooks/day
     assert "[Hinglish/Hindi]" in next(m for m in env["sent"] if "COMPETITOR REPORT" in m)
     assert any("COMPETITOR REPORT" in m for m in env["sent"]) and sh.rows("Insights")[-1]["channel"] == "== OVERALL =="
     posts = sh.rows("Posts"); assert [p["status"] for p in posts] == ["pending"] * 3
@@ -302,3 +320,94 @@ def test_script_validate():
     slow = copy.deepcopy(SAMPLE); slow["scenes"][1]["cap"] = " ".join(["word"] * 25)
     with pytest.raises(AssertionError, match="split it"):
         script.validate(slow)
+
+
+def test_trending_keeps_big_ai_shorts_only(env):
+    sh = env["sheet"]
+    n = research.trending(sh)
+    saved = [o for o in sh.rows("Outliers") if o["source"].startswith("trend")]
+    assert n == len(saved) == 6                      # 3 English + 3 Hinglish searches, 1 good Short each
+    assert all(o["video_id"].endswith("0") for o in saved)          # small and non-AI ones dropped
+    assert sh.get_state("trend_idx_en") == "3"
+    assert research.trending(sh) == 3 + 3                                 # next searches in the rotation
+    tn = research.trending_now(sh)
+    assert tn and tn[0]["views"] == 400000 and tn[0]["search"]
+
+
+def test_strategy_sees_trending(env, monkeypatch):
+    sh = env["sheet"]; research.trending(sh)
+    seen = []
+    def spy(prompt, **k):
+        seen.append(prompt); return fake_ask_json(prompt, **k)
+    monkeypatch.setattr(gemini, "ask_json", spy)
+    strategy.plan(sh)
+    assert "TRENDING THIS WEEK" in seen[0] and "Fix bad audio with AI" in seen[0]
+
+
+def test_prune_keeps_best_per_language(env):
+    sh = env["sheet"]
+    for i in range(14):
+        sh.add("Channels", {"channel_id": f"E{i}", "lang": "en", "source": "search", "median_views": str(1000 * i)})
+    sh.add("Channels", {"channel_id": "H0", "lang": "hi", "source": "seed", "median_views": "5"})
+    research.prune(sh)
+    active = [c["channel_id"] for c in sh.rows("Channels") if c["source"] not in research.INACTIVE]
+    assert len([a for a in active if a.startswith("E")]) == 10 and "E0" not in active and "E13" in active and "H0" in active
+
+
+def test_discovery_runs_both_languages_when_list_is_full(env, monkeypatch):
+    sh = env["sheet"]
+    for i in range(25):
+        sh.add("Channels", {"channel_id": f"E{i}", "lang": "en", "source": "search", "median_views": "100"})
+    langs = []
+    monkeypatch.setattr(youtube, "search_short_channels", lambda q, a, lang="en": langs.append(lang) or {f"N{lang}{q[:4]}": "x"})
+    research.discover_channels(sh)
+    assert "hi" in langs and "en" in langs
+
+
+def test_off_topic_rechecked_once_with_wider_words(env, monkeypatch):
+    sh = env["sheet"]
+    sh.add("Channels", {"channel_id": "UCweb", "lang": "en", "source": "off-topic"})
+    def vinfo(ids):
+        return [{"video_id": v, "channel_id": "c", "channel": "", "text": "", "title": ("This website will save hours" if j % 3 == 0 else "Funny cat"),
+                 "published": "2026-11-25T00:00:00Z", "seconds": 40, "views": 1000, "likes": 0, "comments": 0} for j, v in enumerate(ids)]
+    monkeypatch.setattr(youtube, "videos_info", vinfo)
+    research.scan(sh)
+    assert sh.find("Channels", "channel_id", "UCweb")["source"] == "search"
+    assert sh.get_state("relevance_version") == "2"
+
+
+def test_gemini_video_skips_model_that_refuses(gem, monkeypatch):
+    use, calls, slept = gem
+    monkeypatch.setitem(gemini.G, "video", ["gemini-3.5-flash-lite", "gemini-2.5-flash"])
+    use(lambda m: _R(403, '{"error":"PERMISSION_DENIED"}') if m == "gemini-3.5-flash-lite" else _R(200, '{"candidates":[{"content":{"parts":[{"text":"{\\"hook_line\\":\\"hi\\"}"}]}}]}'))
+    assert gemini.video_json("https://www.youtube.com/watch?v=x", "p")["hook_line"] == "hi"
+    assert calls == ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    use(lambda m: _R(200, OK_BODY))
+    gemini.text("hi")                                        # the refusal does not block normal text calls
+    assert calls[-1] == "gemini-3.5-flash-lite"
+
+
+def test_titles_cleaned_and_best_picked(env):
+    sc = copy.deepcopy(SAMPLE); sc.pop("title")
+    sc["titles"] = ["Zero Interview Calls? Fix It #shorts", "Recruiters skip this line #Shorts #shorts", ""]
+    assert script.title_options(sc) == ["Zero Interview Calls? Fix It #shorts", "Recruiters skip this line #shorts"]
+    assert script.pick_title(sc, "resume") == "Recruiters skip this line #shorts"
+    bad = copy.deepcopy(SAMPLE); bad.pop("cover_text")
+    with pytest.raises(AssertionError):
+        script.validate(bad)
+
+
+def test_cover_goes_to_telegram_and_becomes_thumbnail(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    fake_ask_json.fc = 1
+    main.daily()
+    p = sh.rows("Posts")[0]
+    assert json.loads(p["description"])["cover"].startswith("photo_")
+    assert p["title"] == script.title_options(SAMPLE)[1]                     # option the judge picked
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.run(sh)
+    assert env["thumbs"] == ["yt1"] and any("Thumbnail set" in m for m in env["sent"])
+    def refuse(vid, path): raise RuntimeError("403 forbidden: channel not verified")
+    monkeypatch.setattr(youtube, "set_thumbnail", refuse)
+    assert "youtube.com/verify" in publish.set_cover("yt9", "photo_x", "J9")
