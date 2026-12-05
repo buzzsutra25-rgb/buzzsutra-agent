@@ -11,6 +11,9 @@ gemini:
   # Free-tier daily limits on this project: 3.8/3.6/3 Flash = 20 requests each; 3.5/3.1 Flash-Lite = 500 each.
   quality: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
   bulk: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+  # watching competitor videos from a YouTube link: not every model accepts video links (3.5 Flash-Lite answered 403),
+  # so these are tried in order and a model that refuses is skipped
+  video: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
   search_grounding: false          # Google Search grounding is not free for Gemini 3+ models; true only if you add billing
   max_retries: 6
 
@@ -37,8 +40,37 @@ research:
       - "best AI apps hindi"
   searches_per_day: 1              # per language, rotating through the lists (more until the minimum is reached)
   min_channels_per_language: 6     # at least 6 English + 6 Hinglish channels analysed (12+ total)
-  max_channels: 20
-  min_relevance: 0.3               # a found channel stays only if >=30% of its recent Shorts are about AI tools
+  max_channels: 20                 # kept per language: half each (10 English + 10 Hinglish), best typical views win
+  min_relevance: 0.25              # a found channel stays only if >=25% of its recent Shorts are about AI tools
+                                   # (half that if the channel's own name is about AI, e.g. "AI Guides")
+
+  # TRENDING (topic-first): what viewers are watching THIS WEEK, from any channel.
+  # Problem-based searches, rotating; each = 100 quota units. Results feed the plan every day.
+  trend_queries:
+    en:
+      - "AI photo editing free shorts"
+      - "fix audio with AI shorts"
+      - "AI for students study hack"
+      - "AI resume interview tips shorts"
+      - "make money with AI shorts"
+      - "AI video generator free shorts"
+      - "ChatGPT hidden features shorts"
+      - "Gemini AI new feature shorts"
+      - "AI phone tricks shorts"
+      - "AI for small business shorts"
+      - "AI image generator trend shorts"
+      - "AI website builder shorts"
+    hi:
+      - "AI photo editing hindi"
+      - "AI se paise kaise kamaye"
+      - "AI study hack hindi"
+      - "AI video kaise banaye"
+      - "ChatGPT new trick hindi"
+      - "AI image trend hindi"
+  trend_searches_per_day: 3        # per language (English 3 + Hinglish 3 = 600 quota units/day)
+  trend_days: 7                    # only Shorts published in the last 7 days
+  trend_min_views: 50000           # keep only Shorts already above 50k views
+  trend_keep_per_day: 15           # best new trending Shorts saved per day (by views per day since upload)
   # starting competitors found on the web (the agent verifies them and adds more by itself)
   extra_channels:
     - {id: "UCSVVzeHKX-0yXR-kmaZAMCg", lang: hi}    # AI CUBE
