@@ -89,8 +89,12 @@ def post_due(sheet):
                     links.append(f"⚠ YouTube kept it {status.upper()} (API project not audited). "
                                  f"Make it public: https://studio.youtube.com/video/{vid}/edit")
             if P["instagram"] and not post["ig_id"]:
-                changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
-                links.append("Instagram: posted ✅")
+                try:   # Instagram trouble must never stop the YouTube post
+                    changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
+                    links.append("Instagram: posted ✅")
+                except Exception as e:
+                    log.error("Instagram post of %s failed: %s", post["job_id"], e)
+                    links.append(f"⚠ Instagram not posted: {str(e)[:200]}")
             prompt = meta.get("prompt", "")
             if P.get("comment_prompt") and prompt:
                 text = LANG["comment"].format(prompt=prompt)

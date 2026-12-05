@@ -28,7 +28,7 @@ def publish_reel(sheet, path, caption):
     uid = env("IG_USER_ID")
     c = http("POST", f"{G}/{uid}/media", params={"access_token": tok}, data={
         "media_type": "REELS", "upload_type": "resumable", "caption": caption[:2200],
-        "share_to_feed": "true", "thumb_offset": "1500"}).json()
+        "share_to_feed": "true", "thumb_offset": "150"}).json()   # 0.15 s = our cover frame
     cid = c["id"]
     size = os.path.getsize(path)
     with open(path, "rb") as f:
