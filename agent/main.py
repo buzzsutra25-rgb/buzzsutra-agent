@@ -25,12 +25,22 @@ def daily():
                   "\n".join(f"{i+1}. {j['topic']} — {j.get('hook_type')}{' (remake)' if j.get('is_remake') else ''}"
                             for i, j in enumerate(jobs)) + "\n\nVideos coming for approval…")
     stamp = today().replace("-", "")[2:]
+    failed = []
     for i, job in enumerate(jobs, 1):
         try:
             make(sheet, job, f"BZ{stamp}-{i}")
         except Exception as e:
             log.error("job %d failed: %s", i, traceback.format_exc())
-            telegram.send(f"❗ Video {i} ({job['topic']}) failed: {str(e)[:400]}")
+            failed.append((f"BZ{stamp}-{i}", job, str(e)))
+    for job_id, job, err in failed:          # Gemini overload is usually short: try once more at the end
+        try:
+            make(sheet, job, job_id)
+            telegram.send(f"✅ {job_id} ({job['topic']}) worked on the 2nd try")
+        except Exception as e:
+            log.error("retry of %s failed: %s", job_id, e)
+            publish.queue_retry(sheet, job_id, job)
+            telegram.send(f"⏳ {job_id} ({job['topic']}) failed twice ({str(e)[:200]}). "
+                          "The posting runs will try again during the day.")
 
 
 def report_now():

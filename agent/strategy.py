@@ -45,6 +45,8 @@ Pick {k} topics for today. Rules:
   {max(1, k - 1)} of the {k} topics must ride one of these problems/trends (our own angle, never a copy):
   {[{'title': t['title'], 'views': t['views'], 'search': t['search']} for t in trend] or "no trending data today"}
 - Must be verifiable today (tool exists, the free part is true). No rumours.
+- Prefer tools that are fully free for what we show (ChatGPT/Gemini/Copilot free plans, Google tools, phone built-ins,
+  open-source). Skip tools that need payment or a card for the shown result.
 - Do NOT repeat these topics already made: {made[-60:]}
 - What outlier videos in our niche (English AND Hinglish channels) are about, with their hooks (higher ratio = more viral).
   Hinglish hooks: adapt the idea into {LANG['name']}, never copy word for word:

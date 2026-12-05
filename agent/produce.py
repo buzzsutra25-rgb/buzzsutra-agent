@@ -16,6 +16,8 @@ def make(sheet, job, job_id):
     out = os.path.join(WORK, f"{job_id}.mp4")
     res = render(sc, out, stills_dir=os.path.join(WORK, f"{job_id}_stills"))
     problems = frame_check.check(res)
+    ai_notes = [p[4:] for p in problems if p.startswith("AI: ")]      # Gemini's opinion on stills: a note, never a hold
+    problems = [p for p in problems if not p.startswith("AI: ")]       # exact layout errors (measured): these hold
     json.dump(sc, open(os.path.join(WORK, f"{job_id}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     prompt = (sc.get("full_prompt") or "").strip()
@@ -24,6 +26,8 @@ def make(sheet, job, job_id):
         flags.append("⚠ FACT CHECK not fully passed: " + "; ".join(f"{i.get('claim')}: {i.get('problem')}" for i in issues)[:400])
     if problems:
         flags.append("⚠ FRAME CHECK: " + "; ".join(problems)[:300])
+    if ai_notes:
+        flags.append("ℹ AI frame note (posted anyway): " + "; ".join(ai_notes)[:300])
     if res["voice"] != "edge":
         flags.append("ℹ Backup voice used")
     caption = (f"🎬 {job_id}{'  🔁 REMAKE' if job.get('is_remake') else ''}\n"

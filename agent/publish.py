@@ -130,7 +130,55 @@ def auto_approve(sheet):
             telegram.mark(post["tg_message_id"], f"🕒 Auto-posting {slot[5:10]} {slot[11:16]}")
 
 
+RETRY_KEY = "retry_jobs"
+MAX_TRIES = 4          # 2 in the daily run + up to 2 in posting runs
+HOLD_DAYS = 2          # held videos nobody approved are dropped after this (old news by then)
+
+
+def queue_retry(sheet, job_id, job, tries=2):
+    q = [r for r in json.loads(sheet.get_state(RETRY_KEY, "[]") or "[]") if r["job_id"] != job_id]
+    q.append({"job_id": job_id, "job": job, "tries": tries, "date": now().strftime("%Y-%m-%d")})
+    sheet.set_state(RETRY_KEY, json.dumps(q, ensure_ascii=False))
+
+
+def retry_failed(sheet):
+    """One failed video per posting run (making one takes ~10 min). Only today's; given up after MAX_TRIES."""
+    q = json.loads(sheet.get_state(RETRY_KEY, "[]") or "[]")
+    today_ = now().strftime("%Y-%m-%d")
+    q = [r for r in q if r["date"] == today_ and r["tries"] < MAX_TRIES]
+    if not q:
+        if sheet.get_state(RETRY_KEY, "[]") not in ("", "[]"):
+            sheet.set_state(RETRY_KEY, "[]")
+        return
+    r = q[0]
+    try:
+        make(sheet, r["job"], r["job_id"])
+        q = q[1:]
+        telegram.send(f"✅ {r['job_id']} ({r['job']['topic']}) made on retry")
+    except Exception as e:
+        r["tries"] += 1
+        log.error("retry of %s failed: %s", r["job_id"], e)
+        if r["tries"] >= MAX_TRIES:
+            q = q[1:]
+            telegram.send(f"❗ Gave up on {r['job_id']} ({r['job']['topic']}) after {MAX_TRIES} tries: {str(e)[:200]}")
+    sheet.set_state(RETRY_KEY, json.dumps(q, ensure_ascii=False))
+
+
+def expire_held(sheet):
+    """Videos held for approval (a check failed) that nobody approved within HOLD_DAYS are dropped."""
+    for post in sheet.rows("Posts"):
+        made = parse_ts(post.get("created"))
+        if post["status"] == "pending" and made and (now() - made).days >= HOLD_DAYS:
+            sheet.update("Posts", post, {"status": "expired"})
+            cm = sheet.find("ContentMap", "job_id", post["job_id"])
+            if cm: sheet.update("ContentMap", cm, {"status": "Expired"})
+            telegram.mark(post["tg_message_id"], "⌛ Expired (not approved in time)")
+            log.info("expired held video %s", post["job_id"])
+
+
 def run(sheet):
     handle_callbacks(sheet)
+    expire_held(sheet)
     auto_approve(sheet)
     post_due(sheet)
+    retry_failed(sheet)

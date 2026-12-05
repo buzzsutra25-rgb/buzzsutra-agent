@@ -46,7 +46,10 @@ CONTENT RULES (the viewer must be able to DO it after watching, nothing left out
 - The cta scene "vo"/"cap" must say the full prompt is in the comments, e.g. {cta_example}
   (skip only if full_prompt is empty).
 - The first line of vo must deliver the hook in under 3 seconds. No intro, no "namaste", no channel name in vo.
-- Every factual claim (tool name, free/paid, feature, numbers) must be TRUE today. Never invent statistics."""
+- Every factual claim (tool name, free/paid, feature, numbers) must be TRUE today. Never invent statistics.
+- "FREE" WORDING (the fact-checker rejects loose claims): call a tool "free" only if the shown steps fully work
+  without paying. If it has a free plan with limits, say "free plan", "free to try" or "a few free uses a day";
+  never "completely free" or "unlimited". Don't state exact limits, prices or credit counts."""
 
 
 def schema():
@@ -57,9 +60,14 @@ def schema():
     return s
 
 
-def write(job, issues=None, previous=None):
+def write(job, issues=None, previous=None, strip=False):
     fix = ""
-    if issues:
+    if strip:
+        fix = (f"\nFINAL FIX. The fact-checker still disputes these claims:\n{jdump(issues)}\n"
+               f"Previous draft:\n{jdump(previous)}\nKeep the same video, but DELETE every disputed claim, or replace it "
+               "with a safe general wording (e.g. 'has a free plan', 'free to try'). Do not add any new specific claims "
+               "(no prices, limits, numbers or 'new feature' statements). Keep the same JSON shape.\n")
+    elif issues:
         fix = f"\nThe fact-checker rejected the previous draft. Fix ALL of these issues:\n{jdump(issues)}\nPrevious draft:\n{jdump(previous)}\n"
     prompt = f"""You write viral, COMPLETE 45-75 second Shorts for "{C['name']}" ({C['tagline']}).
 Audience: {C['audience']}.
@@ -162,24 +170,35 @@ def validate(script):
 
 def produce(job, trending=None):
     """Returns (script, flagged_issues). Flagged issues are shown to you on Telegram before approval."""
-    script, issues = None, None
-    for attempt in range(CFG["production"]["max_fact_check_rounds"] + 1):
+    script, issues, good, good_issues = None, None, None, None
+    rounds = CFG["production"]["max_fact_check_rounds"] + 1
+    for attempt in range(rounds + 1):
+        strip = attempt == rounds          # last round: remove the disputed claims instead of rewriting them
+        if strip and not (issues and good):
+            break
         try:
-            script = write(job, issues, script)
+            script = write(job, issues, good, strip=True) if strip else write(job, issues, script)
             validate(script)
         except (AssertionError, KeyError, TypeError) as e:
             log.warning("script shape invalid (%s), rewriting", e)
+            if strip:
+                break                       # keep the last valid draft
             issues = [{"claim": "format", "problem": str(e), "fix": "follow the JSON schema exactly"}]
             continue
+        good = script
         fc = fact_check(script)
         if fc.get("pass"):
             script["sources"] = list(dict.fromkeys((script.get("sources") or []) + (fc.get("sources") or [])))[:4]
             issues = None
             break
         issues = fc.get("issues") or [{"claim": "?", "problem": "fact check failed", "fix": "re-verify"}]
-        log.info("fact check round %d failed: %s", attempt + 1, issues)
-    if script is None:
+        good_issues = issues
+        log.info("fact check round %d%s failed: %s", attempt + 1, " (claims removed)" if strip else "", issues)
+    if good is None:
         raise RuntimeError("could not produce a valid script")
+    script = good
+    if issues and issues is not good_issues:   # last attempt was a format error: report the last real fact issues
+        issues = good_issues
     validate(script)
     script["title_options"] = title_options(script)
     script["title"] = pick_title(script, job.get("topic", ""), trending)
