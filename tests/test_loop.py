@@ -484,3 +484,27 @@ def test_instagram_failure_does_not_block_youtube(env, monkeypatch):
     publish.run(sh)
     p = sh.rows("Posts")[0]
     assert p["status"] == "posted" and p["yt_id"] == "yt1" and any("Instagram not posted" in m for m in env["sent"])
+
+
+def test_instagram_picks_host_by_token_type(env, monkeypatch):
+    from agent import instagram
+    sh = env["sheet"]
+    calls = []
+    class R:
+        def __init__(s, d): s.d = d
+        def json(s): return s.d
+    def fake_http(method, url, **k):
+        calls.append(url)
+        if url.endswith("/media"): return R({"id": "c1"})
+        if "refresh_access_token" in url: return R({"access_token": "IGnew"})
+        if url.endswith("/c1"): return R({"status_code": "FINISHED"})
+        return R({"id": "m1"})
+    monkeypatch.setattr(instagram, "http", fake_http)
+    monkeypatch.setattr(instagram, "env", lambda k: {"IG_ACCESS_TOKEN": "EAAsystemuser", "IG_USER_ID": "178"}[k])
+    p = os.path.join(common.WORK, "t.mp4"); open(p, "wb").write(b"x")
+    assert instagram.publish_reel(sh, p, "cap") == "m1"
+    assert calls[0].startswith("https://graph.facebook.com/") and not any("refresh" in c for c in calls)
+    calls.clear()
+    monkeypatch.setattr(instagram, "env", lambda k: {"IG_ACCESS_TOKEN": "IGold", "IG_USER_ID": "178"}[k])
+    instagram.publish_reel(sh, p, "cap")
+    assert "refresh_access_token" in calls[0] and calls[1].startswith("https://graph.instagram.com/")
