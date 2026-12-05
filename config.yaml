@@ -107,7 +107,7 @@ posting:
   youtube: true
   youtube_privacy: "public"        # unaudited API projects get forced to private — see README
   comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)
-  instagram: false                 # set true after Instagram setup (README step 5)
+  instagram: true                  # posts each Short as a Reel too (secrets IG_ACCESS_TOKEN + IG_USER_ID)
   instagram_api_version: "v23.0"
 
 analytics:
