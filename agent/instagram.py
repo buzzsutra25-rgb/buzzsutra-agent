@@ -1,14 +1,28 @@
-"""Instagram API with Instagram Login: publish Reels by direct (resumable) upload; read insights.
-Token lives in the Sheet 'State' tab (ig_token) so the agent can refresh it every few weeks by itself."""
+"""Instagram API: publish Reels by direct (resumable) upload; read insights.
+Works with both token types Meta hands out:
+ - Instagram Login tokens ("IG..."): graph.instagram.com, expire after 60 days -> refreshed here every 20 days
+   (kept in the Sheet 'State' tab as ig_token).
+ - Unified/Facebook Login system-user tokens ("EAA..."): graph.facebook.com, never expire -> no refresh."""
 import os, time
 from .common import CFG, env, http, log, now, parse_ts
 
 V = CFG["posting"]["instagram_api_version"]
-G = f"https://graph.instagram.com/{V}"
+
+
+def is_ig_token(tok):
+    return str(tok).startswith("IG")
+
+
+def _host(tok):
+    return f"https://graph.instagram.com/{V}" if is_ig_token(tok) else f"https://graph.facebook.com/{V}"
 
 
 def _token(sheet):
-    tok = sheet.get_state("ig_token") or env("IG_ACCESS_TOKEN")
+    secret = env("IG_ACCESS_TOKEN")
+    saved = sheet.get_state("ig_token")
+    tok = saved if saved and is_ig_token(saved) and is_ig_token(secret) else secret   # a new secret always wins over another type
+    if not is_ig_token(tok):
+        return tok                       # system-user token: never expires
     last = parse_ts(sheet.get_state("ig_token_refreshed"))
     if not last or (now() - last).days >= 20:  # long-lived tokens last 60 days
         try:
@@ -25,6 +39,7 @@ def _token(sheet):
 
 def publish_reel(sheet, path, caption):
     tok = _token(sheet)
+    G = _host(tok)
     uid = env("IG_USER_ID")
     c = http("POST", f"{G}/{uid}/media", params={"access_token": tok}, data={
         "media_type": "REELS", "upload_type": "resumable", "caption": caption[:2200],
@@ -50,6 +65,7 @@ def publish_reel(sheet, path, caption):
 
 def reel_stats(sheet, media_id):
     tok = _token(sheet)
+    G = _host(tok)
     out = {}
     for metric in ("views", "saved", "shares"):
         try:
@@ -62,6 +78,7 @@ def reel_stats(sheet, media_id):
 
 
 def comment(sheet, media_id, text):
-    r = http("POST", f"{G}/{media_id}/comments", params={"access_token": _token(sheet)},
+    tok = _token(sheet)
+    r = http("POST", f"{_host(tok)}/{media_id}/comments", params={"access_token": tok},
              data={"message": text[:2200]}).json()
     return r.get("id")
