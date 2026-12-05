@@ -96,6 +96,13 @@ def check():
     from . import gemini, youtube
     print("Gemini OK:", gemini.text("Reply with the single word OK", temperature=0)[:20])
     print("YouTube OK:", youtube.channels_info(["UC_x5XG1OV2P6uZZ5FSM9Ttw"]) and "data API reachable")
+    if CFG["posting"].get("instagram"):
+        from . import instagram
+        from .common import env, http
+        tok = instagram._token(Sheet())
+        me = http("GET", f"{instagram._host(tok)}/{env('IG_USER_ID')}", params={"fields": "username", "access_token": tok}).json()
+        print("Instagram OK:", me.get("username"))
+        telegram.send(f"📸 Instagram connected: @{me.get('username')} — Reels will post with every Short.")
     telegram.send("✅ BuzzSutra agent connected. Setup check passed.")
     print("Telegram OK")
 
