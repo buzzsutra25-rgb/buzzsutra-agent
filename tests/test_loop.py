@@ -470,3 +470,17 @@ def test_held_videos_expire_after_two_days(env):
                      "created": (clock["now"] - dt.timedelta(hours=5)).isoformat(timespec="minutes")})
     publish.run(sh)
     assert sh.find("Posts", "job_id", "old")["status"] == "expired" and sh.find("Posts", "job_id", "new")["status"] == "pending"
+
+
+def test_instagram_failure_does_not_block_youtube(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    monkeypatch.setitem(common.CFG["posting"], "instagram", True)
+    def boom(*a, **k): raise RuntimeError("400 token expired")
+    monkeypatch.setattr(publish.instagram, "publish_reel", boom)
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.run(sh)
+    p = sh.rows("Posts")[0]
+    assert p["status"] == "posted" and p["yt_id"] == "yt1" and any("Instagram not posted" in m for m in env["sent"])
