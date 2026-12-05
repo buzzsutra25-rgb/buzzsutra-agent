@@ -411,3 +411,62 @@ def test_cover_goes_to_telegram_and_becomes_thumbnail(env, monkeypatch):
     def refuse(vid, path): raise RuntimeError("403 forbidden: channel not verified")
     monkeypatch.setattr(youtube, "set_thumbnail", refuse)
     assert "youtube.com/verify" in publish.set_cover("yt9", "photo_x", "J9")
+
+
+def test_last_round_removes_disputed_claims(env, monkeypatch):
+    seen = []
+    def fc_fail_until_strip(prompt, search=False, **k):
+        if "FINAL FIX" in prompt:
+            seen.append("strip"); d = copy.deepcopy(SAMPLE); d["scenes"][1]["cap"] = "Has a free plan"; return d
+        if "COMPLETE 45-75 second Shorts" in prompt:
+            return copy.deepcopy(SAMPLE)
+        if "strict fact-checker" in prompt:
+            return {"pass": "Has a free plan" in prompt, "issues": [{"claim": "X is completely free", "problem": "freemium", "fix": "free plan"}]}
+        return fake_ask_json(prompt, search, **k)
+    monkeypatch.setattr(gemini, "ask_json", fc_fail_until_strip)
+    sc, issues = script.produce({"topic": "t"})
+    assert seen == ["strip"] and issues is None and sc["scenes"][1]["cap"] == "Has a free plan"
+
+
+def test_ai_frame_note_does_not_hold(env, monkeypatch):
+    sh = env["sheet"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    monkeypatch.setattr(produce.frame_check, "check", lambda res: ["AI: scene 3: text looks cramped"])
+    fake_ask_json.fc = 1
+    produce.make(sh, {"topic": "t", "hook": "h", "hook_type": "Question"}, "J1")
+    p = sh.find("Posts", "job_id", "J1")
+    assert p["status"] == "approved" and "AI frame note" in p["notes"] and "⚠" not in p["notes"]
+    monkeypatch.setattr(produce.frame_check, "check", lambda res: ["scene 2 (step): text too long"])
+    fake_ask_json.fc = 1
+    produce.make(sh, {"topic": "t", "hook": "h", "hook_type": "Question"}, "J2")
+    assert sh.find("Posts", "job_id", "J2")["status"] == "pending"            # a measured layout error still holds
+
+
+def test_failed_video_retried_end_of_run_then_in_posting_runs(env, monkeypatch):
+    sh = env["sheet"]
+    calls = {"n": 0}
+    real = produce.make
+    def flaky(sheet, job, job_id):
+        calls["n"] += 1
+        if job_id.endswith("-2") and calls["n"] < 6:
+            raise RuntimeError("Gemini failed after 6 attempts: 503")
+        return real(sheet, job, job_id)
+    monkeypatch.setattr(main, "make", flaky); monkeypatch.setattr(publish, "make", flaky)
+    main.daily()
+    q = json.loads(sh.get_state("retry_jobs"))
+    assert [r["job_id"] for r in q] == ["BZ261201-2"] and any("failed twice" in m for m in env["sent"])
+    publish.run(sh)                                                     # 5th call: still failing
+    assert json.loads(sh.get_state("retry_jobs"))[0]["tries"] == 3
+    publish.run(sh)                                                     # 6th call succeeds
+    assert sh.find("Posts", "job_id", "BZ261201-2") is not None
+    assert json.loads(sh.get_state("retry_jobs")) == []
+
+
+def test_held_videos_expire_after_two_days(env):
+    sh, clock = env["sheet"], env["clock"]
+    sh.add("Posts", {"job_id": "old", "status": "pending", "notes": "⚠ FACT CHECK", "tg_message_id": "1",
+                     "created": (clock["now"] - dt.timedelta(days=3)).isoformat(timespec="minutes")})
+    sh.add("Posts", {"job_id": "new", "status": "pending", "notes": "⚠ FACT CHECK", "tg_message_id": "2",
+                     "created": (clock["now"] - dt.timedelta(hours=5)).isoformat(timespec="minutes")})
+    publish.run(sh)
+    assert sh.find("Posts", "job_id", "old")["status"] == "expired" and sh.find("Posts", "job_id", "new")["status"] == "pending"
