@@ -7,7 +7,9 @@ C = CFG["channel"]
 SCHEMA = """Write everything in {lang}.
 Return JSON:
 {
- "title": "YouTube title, max 70 chars, ends with #shorts",
+ "titles": ["5 different YouTube titles, see TITLE RULES"],
+ "cover_text": "THUMBNAIL text: 2-5 words, max 24 chars, the RESULT or PAIN in huge letters, wrap the 1-2 strongest words in *stars* (e.g. 'Studio *audio* FREE', 'Zero *interview* calls?')",
+ "cover_emoji": "one emoji that shows the result",
  "description": "4-6 lines: what the viewer learns, the steps in short, then 'Source:' line naming the official page(s)",
  "tags": ["8-12 tags"],
  "ig_caption": "Instagram caption: 3-4 lines + '{ig_hint}' + 6-10 hashtags",
@@ -27,6 +29,13 @@ Scene types (use the exact fields):
  {"type":"before_after","pill":"RESULT","before":"max 70 chars","after":"max 110 chars, wrap numbers/keywords in *stars*"}
  {"type":"checklist","pill":"STEP 3","title":"max 34 chars","items":["max 34 chars", "...3 to 4 items"]}
  {"type":"cta","title":"max 26 chars with *stars*","button":"FOLLOW","sub":"max 34 chars"}
+TITLE RULES (the title decides if people tap; write 5, each in a different style):
+- Lead with the viewer's PROBLEM or the RESULT they get, never with the tool name. Tool name at the end or left out.
+  Bad: "Create Viral Talking Videos with Free Hedra AI". Good: "Make Any Photo Talk in 10 Seconds (Free)".
+- The hook words must be in the first 40 characters (phones cut the rest). 30-60 characters, then " #shorts".
+- Concrete: a number, a time ("in 10 seconds"), "free", or a before→after. Simple words a student uses.
+- Styles to cover across the 5: pain question ("Voice notes sound bad?..."), result + time, "Stop doing X",
+  hidden/secret feature, comparison or "nobody tells you". Max one emoji, no ALL-CAPS title, no false promises.
 CONTENT RULES (the viewer must be able to DO it after watching, nothing left out):
 - First scene = hook, last = cta. Total spoken words 110-170 (about 45-75 seconds).
 - PACE: fast cuts. Each scene's "vo" is ONE short line of 6-12 words (chat and prompt_card scenes up to 20).
@@ -80,7 +89,7 @@ tool names, whether it is free, features, steps, numbers. Ignore style.
 Claims that are generic advice (e.g. "use real numbers") are fine.
 Example outputs shown inside a chat demo are illustrative and fine.
 
-Script: {jdump({'title': script.get('title'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
+Script: {jdump({'titles': title_options(script), 'cover_text': script.get('cover_text'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
 
 Return ONLY JSON: {{"pass": true/false, "issues": [{{"claim": "...", "problem": "...", "fix": "..."}}], "sources": ["urls"]}}
 pass=false for claims that are false or outdated, and for any specific claim (price, limit, "new" feature,
@@ -95,7 +104,51 @@ def demo_answer(prompt):
     return ans if len(ans) <= 260 else ans[:257].rsplit(" ", 1)[0] + "..."
 
 
+def _clean_title(t):
+    t = " ".join(str(t or "").replace("#shorts", "").replace("#Shorts", "").split()).strip(" -|")
+    return (t + " #shorts") if t else ""
+
+
+def title_options(script):
+    opts = [script.get("title")] + list(script.get("titles") or [])
+    out = []
+    for t in opts:
+        c = _clean_title(t)
+        if c and c not in out and len(c) <= 100:
+            out.append(c)
+    return out
+
+
+def pick_title(script, topic="", trending=None):
+    """Title agent: scores the 5 options like a scrolling viewer would, keeps the best."""
+    opts = title_options(script)
+    if not opts:
+        raise AssertionError("no title")
+    if len(opts) == 1:
+        return opts[0]
+    ref = [t["title"] for t in (trending or [])][:12]
+    prompt = f"""You judge YouTube Shorts titles for an Indian audience of students and young professionals (18-35).
+Topic: {topic}
+Titles that are getting the most views in this niche THIS WEEK (for reference): {ref or "n/a"}
+Score each option 1-10 for: would a scrolling viewer tap it? Reward a clear problem/result in the first 40 chars,
+concrete numbers/time/free, curiosity that the video really pays off, simple words. Punish titles that start
+with a tool name few people know, vague words ("amazing", "viral"), clickbait the video can't deliver, or >60 chars.
+Options: {jdump(list(enumerate(opts)))}
+Return JSON: {{"scores": [{{"i": 0, "score": 7}}], "best": index_of_best}}"""
+    try:
+        r = gemini.as_dict(gemini.ask_json(prompt, temperature=0.2))
+        best = int(r.get("best", 0))
+        if 0 <= best < len(opts):
+            return opts[best]
+    except Exception as e:
+        log.warning("title scoring failed (%s), using the first option", str(e)[:120])
+    return opts[0]
+
+
 def validate(script):
+    assert title_options(script), "missing titles"
+    assert str(script.get("cover_text") or "").strip(), "missing cover_text"
+    assert len(str(script["cover_text"]).replace("*", "")) <= 34, "cover_text too long (max 24 chars)"
     sc = script.get("scenes") or []
     assert 8 <= len(sc) <= 16, f"{len(sc)} scenes (need 10-15)"
     assert sc[0]["type"] == "hook" and sc[-1]["type"] == "cta", "must start with hook and end with cta"
@@ -107,7 +160,7 @@ def validate(script):
     assert 90 <= words <= 190, f"{words} spoken words (need 110-170)"
 
 
-def produce(job):
+def produce(job, trending=None):
     """Returns (script, flagged_issues). Flagged issues are shown to you on Telegram before approval."""
     script, issues = None, None
     for attempt in range(CFG["production"]["max_fact_check_rounds"] + 1):
@@ -128,6 +181,8 @@ def produce(job):
     if script is None:
         raise RuntimeError("could not produce a valid script")
     validate(script)
+    script["title_options"] = title_options(script)
+    script["title"] = pick_title(script, job.get("topic", ""), trending)
     for s in script["scenes"]:
         if s["type"] == "chat":
             s["answer"] = demo_answer(s["prompt"])

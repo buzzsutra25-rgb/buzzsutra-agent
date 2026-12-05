@@ -61,6 +61,24 @@ def samples():
                        "Not posted. Reply in Claude with the voice number you like.", kind="video")
 
 
+def banner():
+    """Draws assets/banner.html (2560x1440) and sets it as the YouTube channel banner (keeps other branding settings)."""
+    import os
+    from playwright.sync_api import sync_playwright
+    from . import youtube
+    from .common import WORK
+    html = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "assets", "banner.html"))
+    png = os.path.join(WORK, "banner.png")
+    with sync_playwright() as p:
+        b = p.chromium.launch(**({"executable_path": "/usr/bin/google-chrome"} if os.path.exists("/usr/bin/google-chrome") else {}))
+        pg = b.new_page(viewport={"width": 2560, "height": 1440})
+        pg.goto("file://" + html); pg.wait_for_timeout(1500)
+        pg.screenshot(path=png); b.close()
+    youtube.set_banner(png)
+    telegram.send_file(png, "🖼 New BuzzSutra banner", kind="photo")
+    telegram.send("✅ New channel banner is live: https://www.youtube.com/@BuzzSutra25")
+
+
 def check():
     """Setup check: every connection, without posting anything."""
     Sheet()  # creates the tabs + headers
@@ -76,7 +94,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "daily"
     try:
         {"daily": daily, "poll": lambda: publish.run(Sheet()), "analytics": lambda: analytics.run(Sheet()),
-         "report": report_now, "samples": samples,
+         "report": report_now, "samples": samples, "banner": banner,
          "check": check}[cmd]()
     except Exception as e:
         log.error(traceback.format_exc())

@@ -29,6 +29,15 @@ def search_short_channels(query, published_after, lang="en"):
     return {it["snippet"]["channelId"]: it["snippet"]["channelTitle"] for it in r.get("items", [])}
 
 
+def search_trending(query, published_after, lang="en"):
+    """100 quota units. Most-viewed Shorts on the query published after the date -> list of video ids."""
+    kw = {"regionCode": CFG["research"]["search_region"]} if CFG["research"].get("search_region") else {}
+    r = _get("search", part="id", q=query, type="video", videoDuration="short",
+             relevanceLanguage=lang, order="viewCount",
+             publishedAfter=published_after, maxResults=50, **kw)
+    return [it["id"]["videoId"] for it in r.get("items", []) if it.get("id", {}).get("videoId")]
+
+
 def channels_info(ids):
     out = {}
     for i in range(0, len(ids), 50):
@@ -64,7 +73,9 @@ def videos_info(ids):
             out.append({
                 "video_id": it["id"],
                 "channel_id": it["snippet"]["channelId"],
+                "channel": it["snippet"].get("channelTitle", ""),
                 "title": it["snippet"]["title"],
+                "text": (it["snippet"].get("description", "")[:400] + " " + " ".join(it["snippet"].get("tags", [])[:15])),
                 "published": it["snippet"]["publishedAt"],
                 "seconds": iso_seconds(it["contentDetails"].get("duration")),
                 "views": int(it["statistics"].get("viewCount", 0) or 0),
@@ -104,6 +115,28 @@ def upload_short(path, title, description, tags):
     if status != CFG["posting"]["youtube_privacy"]:
         log.warning("YouTube set privacy to %s (unaudited API project?)", status)
     return r["id"], status
+
+
+def set_thumbnail(video_id, jpg_path):
+    """50 quota units. Custom thumbnails need a phone-verified channel (youtube.com/verify)."""
+    with open(jpg_path, "rb") as f:
+        http("POST", "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+             params={"videoId": video_id, "uploadType": "media"},
+             headers={**headers(), "Content-Type": "image/jpeg"}, data=f.read(), timeout=300)
+
+
+def set_banner(png_path):
+    """Uploads the channel banner and sets it, keeping every other branding setting as it is."""
+    with open(png_path, "rb") as f:
+        url = http("POST", "https://www.googleapis.com/upload/youtube/v3/channelBanners/insert",
+                   params={"uploadType": "media"}, headers={**headers(), "Content-Type": "image/png"},
+                   data=f.read(), timeout=300).json()["url"]
+    ch = http("GET", f"{DATA}/channels", params={"part": "brandingSettings", "mine": "true"}, headers=headers()).json()["items"][0]
+    b = ch.get("brandingSettings", {})
+    b.setdefault("image", {})["bannerExternalUrl"] = url
+    http("PUT", f"{DATA}/channels", params={"part": "brandingSettings"}, headers=headers(),
+         json={"id": ch["id"], "brandingSettings": {k: v for k, v in b.items() if k in ("channel", "image")}})
+    return ch["id"]
 
 
 # ---------------- analytics ----------------

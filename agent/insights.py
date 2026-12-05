@@ -14,6 +14,8 @@ def build(sheet):
         by_ch[o["channel_id"]].append(o)
     table = []
     for c in chans:
+        if c.get("source") in ("off-topic", "pruned"):
+            continue
         o = sorted(by_ch.get(c["channel_id"], []), key=lambda x: -float(x["ratio"] or 0))
         hooks = [{"title": x["title"], "views": x["views"], "ratio": x["ratio"],
                   "hook": (bank.get(x["video_id"]) or {}).get("hook_line") or (bank.get(x["video_id"]) or {}).get("onscreen_text", ""),

@@ -57,6 +57,20 @@ def handle_callbacks(sheet):
     sheet.set_state("tg_offset", str(offset))
 
 
+def set_cover(vid, cover_file_id, job_id):
+    """The cover is also the video's first frame, so the Short still opens on it if YouTube refuses the thumbnail."""
+    try:
+        jpg = telegram.download(cover_file_id, os.path.join(WORK, job_id + "_cover.jpg"))
+        youtube.set_thumbnail(vid, jpg)
+        return "🖼 Thumbnail set"
+    except Exception as e:
+        msg = str(e)
+        hint = (" — verify the channel by phone once at https://www.youtube.com/verify, then thumbnails work"
+                if "403" in msg or "forbidden" in msg.lower() or "permission" in msg.lower() else "")
+        log.warning("thumbnail for %s not set: %s", vid, msg[:200])
+        return f"🖼 Thumbnail not set ({msg[:120]}){hint}. The Short still opens on the cover frame."
+
+
 def post_due(sheet):
     for post in sheet.rows("Posts"):
         if post["status"] != "approved" or not post["slot"] or parse_ts(post["slot"]) > now():
@@ -69,6 +83,8 @@ def post_due(sheet):
                 vid, status = youtube.upload_short(path, post["title"], meta.get("yt", ""), meta.get("tags", []))
                 changes["yt_id"] = vid
                 links.append(f"YouTube: https://youtube.com/shorts/{vid}")
+                if meta.get("cover"):
+                    links.append(set_cover(vid, meta["cover"], post["job_id"]))
                 if status != P["youtube_privacy"]:
                     links.append(f"⚠ YouTube kept it {status.upper()} (API project not audited). "
                                  f"Make it public: https://studio.youtube.com/video/{vid}/edit")

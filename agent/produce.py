@@ -1,14 +1,18 @@
 """One job = script -> fact check -> video -> frame check -> Telegram preview -> Posts row."""
 import json, os
 from .common import WORK, log, now, today
-from . import script as scriptmod, frame_check, telegram
+from . import script as scriptmod, frame_check, telegram, research
 from .common import CFG
 from .slots import next_slot, taken_slots
 from .video.render import render
 
 
 def make(sheet, job, job_id):
-    sc, issues = scriptmod.produce(job)
+    try:
+        trend = research.trending_now(sheet)
+    except Exception:
+        trend = []
+    sc, issues = scriptmod.produce(job, trend)
     out = os.path.join(WORK, f"{job_id}.mp4")
     res = render(sc, out, stills_dir=os.path.join(WORK, f"{job_id}_stills"))
     problems = frame_check.check(res)
@@ -24,7 +28,9 @@ def make(sheet, job, job_id):
         flags.append("ℹ Backup voice used")
     caption = (f"🎬 {job_id}{'  🔁 REMAKE' if job.get('is_remake') else ''}\n"
                f"Topic: {job['topic']}\nHook ({job.get('hook_type')}): {job.get('hook')}\n"
-               f"Title: {sc['title']}\nLength: {res['total']:.0f}s | scenes: {len(sc['scenes'])}\n"
+               f"Title: {sc['title']}\n"
+               + (f"Other titles: {' | '.join(t for t in sc.get('title_options', []) if t != sc['title'])[:300]}\n" if sc.get('title_options') else "")
+               + f"Length: {res['total']:.0f}s | scenes: {len(sc['scenes'])}\n"
                + (f"📋 Prompt (goes in comments): {prompt[:300]}\n" if prompt else "")
                + ("\n".join(flags) if flags else "✅ Fact check + frame check passed"))
     P = CFG["posting"]
@@ -35,13 +41,20 @@ def make(sheet, job, job_id):
         caption = f"🕒 Auto-posting at {slot[11:16]} ({slot[5:10]})\n" + caption
     elif not P.get("require_approval", True):
         caption = "✋ HELD for you (a check failed) — ✅ to post anyway\n" + caption
+    cover_id = ""
+    if res.get("cover"):
+        try:
+            cover_id = telegram.send_photo(res["cover"], f"🖼 Thumbnail for {job_id}: {sc.get('cover_text', '').replace('*', '')}")
+        except Exception as e:
+            log.warning("cover upload to Telegram failed: %s", e)
     msg_id, file_id = telegram.send_preview(job_id, out, caption, auto=auto)
     desc = sc.get("description", "") + (f"\n\n📋 Full prompt:\n{prompt}" if prompt else "")
     sheet.add("Posts", {
         "job_id": job_id, "created": now().isoformat(timespec="minutes"), "topic": job["topic"],
         "category": job.get("category", ""), "hook_type": job.get("hook_type", ""), "hook": job.get("hook", ""),
         "is_remake": job.get("is_remake", ""), "title": sc["title"],
-        "description": json.dumps({"yt": desc, "tags": sc.get("tags", []), "ig": sc.get("ig_caption", ""), "prompt": prompt},
+        "description": json.dumps({"yt": desc, "tags": sc.get("tags", []), "ig": sc.get("ig_caption", ""), "prompt": prompt,
+                                   "cover": cover_id},
                                   ensure_ascii=False),
         "tg_message_id": msg_id, "tg_file_id": file_id, "status": "approved" if auto else "pending", "slot": slot,
         "notes": " | ".join(flags)[:500]})

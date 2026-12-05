@@ -1,6 +1,6 @@
 """Strategy agent: picks today's topics from the content map, hook bank, lessons and remake queue."""
 from .common import CFG, LANG, log, today
-from . import gemini, insights
+from . import gemini, insights, research
 from .hooks import HOOK_TYPES
 
 C = CFG["channel"]
@@ -26,6 +26,7 @@ def plan(sheet):
     bank = sorted(sheet.rows("HookBank"), key=lambda h: -float(h["ratio"] or 0))[:25]
     lessons = [l["lesson"] for l in sheet.rows("Lessons")][-15:]
     report = insights.latest_summary(sheet)[:6000]
+    trend = research.trending_now(sheet, 20)
     k = n - len(jobs)
     if k > 0:
         TREND_LINE = ("Use Google Search to check what AI tools/features are new or trending right now."
@@ -37,6 +38,12 @@ Niche: {C['niche']}. Audience: {C['audience']}. Today is {today()}.
 
 Pick {k} topics for today. Rules:
 - Each topic = ONE specific, real, free (or free-tier) AI tool/feature/trick that solves ONE everyday problem.
+- Think PROBLEM first, tool second: the topic must name a problem or result a normal person already wants
+  (bad audio, boring notes, no interview calls, editing photos...), not "how to use <tool>".
+  Our only Short that took off so far was "Make phone audio sound studio-quality" — a pain everyone has.
+- TRENDING THIS WEEK (real YouTube Shorts from the last 7 days, any channel, most views first). At least
+  {max(1, k - 1)} of the {k} topics must ride one of these problems/trends (our own angle, never a copy):
+  {[{'title': t['title'], 'views': t['views'], 'search': t['search']} for t in trend] or "no trending data today"}
 - Must be verifiable today (tool exists, the free part is true). No rumours.
 - Do NOT repeat these topics already made: {made[-60:]}
 - What outlier videos in our niche (English AND Hinglish channels) are about, with their hooks (higher ratio = more viral).
@@ -45,7 +52,7 @@ Pick {k} topics for today. Rules:
 - Our own hits so far: {[{'topic': w['topic'], 'hook_type': w['hook_type']} for w in wins]}
 - Lessons from our flops (follow them): {lessons}
 - Latest competitor report (what works / hook formulas / avoid / ideas): {report}
-- Mix: at least one topic should copy a proven outlier topic/hook style, at least one should explore something new.
+- Mix: most topics follow proven trends/outliers; at most one explores something new.
 - hook_type must be one of {HOOK_TYPES}.
 
 Return ONLY a JSON list of {k} objects with keys:

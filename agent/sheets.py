@@ -8,7 +8,7 @@ API = "https://sheets.googleapis.com/v4/spreadsheets"
 TABLES = {
     "Channels":   ["channel_id", "lang", "title", "subscribers", "median_views", "source", "added", "last_scanned"],
     "Outliers":   ["video_id", "channel_id", "channel", "title", "views", "channel_median", "ratio",
-                   "published", "found_on", "hook_done"],
+                   "published", "found_on", "hook_done", "source"],
     "HookBank":   ["video_id", "hook_line", "onscreen_text", "hook_type", "topic", "why_it_works", "ratio", "added"],
     "ContentMap": ["topic", "category", "status", "job_id", "date", "hook_type", "verdict", "ratio"],
     "Ideas":      ["idea_id", "topic", "hook", "hook_type", "source_job", "priority", "used", "added"],

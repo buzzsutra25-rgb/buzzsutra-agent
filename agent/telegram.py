@@ -44,9 +44,16 @@ def send_preview(job_id, video_path, caption, auto=False):
 
 
 def send_file(path, caption="", kind="audio"):
-    method = {"audio": "sendAudio", "video": "sendVideo"}[kind]
+    method = {"audio": "sendAudio", "video": "sendVideo", "photo": "sendPhoto"}[kind]
     with open(path, "rb") as f:
         call(method, files={kind: f}, chat_id=chat_id(), caption=caption[:1000])
+
+
+def send_photo(path, caption=""):
+    """Returns the file_id of the largest size (Telegram keeps it, so posting can fetch it later)."""
+    with open(path, "rb") as f:
+        res = call("sendPhoto", files={"photo": f}, chat_id=chat_id(), caption=caption[:1000])
+    return res["photo"][-1]["file_id"]
 
 
 def updates(offset):
