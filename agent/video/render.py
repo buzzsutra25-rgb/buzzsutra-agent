@@ -7,6 +7,7 @@ from . import audio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FPS = 30
+COVER_SECONDS = 0.4   # the thumbnail cover is the first frame(s) of every Short
 
 
 def _chrome():
@@ -21,10 +22,13 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
     scenes = [dict(s) for s in script["scenes"]]
     work = tempfile.mkdtemp(prefix="bz_")
     wav = os.path.join(work, "mix.wav")
-    total, voice = audio.build(scenes, wav)
+    cover = str(script.get("cover_text") or "").strip()
+    lead = COVER_SECONDS if cover else 0.0
+    total, voice = audio.build(scenes, wav, lead=lead)
     name = CFG["channel"]["name"]
     brand = [name[:4], name[4:]] if len(name) > 4 else [name, ""]
     data = {"brand": brand, "total": total, "scenes": scenes,
+            "cover": {"text": cover, "emoji": script.get("cover_emoji") or "", "until": lead} if cover else None,
             "labels": {k: LANG[k] for k in ("copy", "prompt_title", "comment_hint", "before", "after", "chat")}}
     html = open(os.path.join(HERE, "template.html"), encoding="utf-8").read().replace(
         "__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
@@ -39,6 +43,12 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
             pg.goto("file://" + page_path)
             pg.wait_for_timeout(800)
             problems = pg.evaluate("layoutCheck()")
+            cover_jpg = None
+            if cover:
+                pg.evaluate("render(0)")
+                cover_jpg = os.path.splitext(out_mp4)[0] + "_cover.jpg"
+                pg.screenshot(path=cover_jpg, type="jpeg", quality=88)
+                stills.append(cover_jpg)
             if stills_dir:
                 os.makedirs(stills_dir, exist_ok=True)
                 for i, s in enumerate(scenes):
@@ -49,7 +59,7 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
                     stills.append(f)
             if stills_only:
                 b.close()
-                return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills}
+                return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills, "cover": cover_jpg}
             n = int(total * FPS)
             ff = subprocess.Popen(
                 ["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-",
@@ -67,7 +77,7 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
         os.remove(page_path)
         shutil.rmtree(work, ignore_errors=True)
     log.info("rendered %s (%.1fs, voice=%s, layout problems=%d)", out_mp4, total, voice, len(problems))
-    return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills}
+    return {"total": total, "voice": voice, "layout_problems": problems, "stills": stills, "cover": cover_jpg}
 
 
 if __name__ == "__main__":

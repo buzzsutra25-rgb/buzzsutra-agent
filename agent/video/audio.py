@@ -90,9 +90,10 @@ def _music(n):
     return out / (_rms(out) + 1e-9)
 
 
-def build(scenes, out_wav, pads=None):
-    """Adds start/vo_end/end to each scene, writes the mixed track. Returns (total_seconds, voice_engine)."""
-    t, parts, engines = 0.15, [], set()
+def build(scenes, out_wav, pads=None, lead=0.0):
+    """Adds start/vo_end/end to each scene, writes the mixed track. Returns (total_seconds, voice_engine).
+    lead = seconds of cover frame before the first word."""
+    t, parts, engines = 0.15 + lead, [], set()
     for i, s in enumerate(scenes):
         a, used = speak(s["vo"]); engines.add(used)
         d = len(a) / SR
