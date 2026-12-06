@@ -102,6 +102,7 @@ production:
 posting:
   timezone: "Asia/Kolkata"
   slots: ["12:30", "18:30", "21:00"]   # videos go out at the next free slot (poll.yml checks every 30 min)
+  early_minutes: 30                # a posting run up to 30 min before a slot posts it (GitHub runs are late/irregular)
   require_approval: false          # false = post automatically; Telegram gets each video with a "Don't post" button
   hold_flagged: true               # still hold a video for your ✅ if its fact check or frame check failed
   youtube: true
