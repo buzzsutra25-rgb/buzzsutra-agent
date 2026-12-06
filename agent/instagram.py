@@ -37,7 +37,19 @@ def _token(sheet):
     return tok
 
 
-def publish_reel(sheet, path, caption):
+def publish_reel(sheet, path, caption, tries=2):
+    """Meta sometimes rejects an upload with ProcessingFailedError; a fresh container usually goes through."""
+    for i in range(tries):
+        try:
+            return _publish_reel(sheet, path, caption)
+        except Exception as e:
+            if i == tries - 1 or "ProcessingFailed" not in str(e) and "processing error" not in str(e):
+                raise
+            log.warning("Instagram upload failed (%s), retrying with a new container in 60 s", str(e)[:120])
+            time.sleep(60)
+
+
+def _publish_reel(sheet, path, caption):
     tok = _token(sheet)
     G = _host(tok)
     uid = env("IG_USER_ID")

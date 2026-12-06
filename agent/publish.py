@@ -98,7 +98,7 @@ def post_due(sheet):
                     links.append("Instagram: posted ✅")
                 except Exception as e:
                     log.error("Instagram post of %s failed: %s", post["job_id"], e)
-                    links.append(f"⚠ Instagram not posted: {str(e)[:200]}")
+                    links.append(f"⚠ Instagram not posted: {str(e)[:200]} (the next posting runs will try again)")
             prompt = meta.get("prompt", "")
             if P.get("comment_prompt") and prompt:
                 text = LANG["comment"].format(prompt=prompt)
@@ -118,13 +118,57 @@ def post_due(sheet):
             changes.update(status="posted", posted_at=now().isoformat(timespec="minutes"))
         except Exception as e:
             log.error("posting %s failed: %s", post["job_id"], e)
-            changes["notes"] = (post["notes"] + f" | post error: {e}")[-500:]
-            telegram.send(f"❗ Posting {post['job_id']} failed, will retry next run:\n{str(e)[:500]}")
+            fails = (post["notes"] or "").count("post error") + 1
+            changes["notes"] = (post["notes"] + f" | post error: {str(e)[:150]}")[-500:]
+            if fails >= MAX_POST_FAILS:    # same error every run: stop retrying (and stop the Telegram spam)
+                changes["status"] = "failed"
+                telegram.send(f"❗ Gave up posting {post['job_id']} after {fails} tries:\n{str(e)[:400]}")
+            elif fails == 1:
+                telegram.send(f"❗ Posting {post['job_id']} failed, will retry next run:\n{str(e)[:500]}")
         sheet.update("Posts", post, changes)
         if changes.get("status") == "posted":
             cmap = sheet.find("ContentMap", "job_id", post["job_id"])
             if cmap: sheet.update("ContentMap", cmap, {"status": "Made"})
             telegram.send(f"🚀 Posted {post['job_id']} — {post['title']}\n" + "\n".join(links))
+
+
+MAX_POST_FAILS = 3
+IG_RETRY_KEY = "ig_retries"
+IG_MAX_TRIES = 3            # 1 at posting time + 2 later runs
+IG_RETRY_HOURS = 24
+
+
+def retry_instagram(sheet):
+    """A Short that went out on YouTube but not on Instagram: try the Reel again (one per run, for a day)."""
+    if not P["instagram"]:
+        return
+    tries = json.loads(sheet.get_state(IG_RETRY_KEY, "{}") or "{}")
+    for post in sheet.rows("Posts"):
+        posted = parse_ts(post.get("posted_at"))
+        if post["status"] != "posted" or post["ig_id"] or not posted or (now() - posted).total_seconds() > IG_RETRY_HOURS * 3600:
+            continue
+        n = tries.get(post["job_id"], 1)
+        if n >= IG_MAX_TRIES:
+            continue
+        meta = json.loads(post["description"] or "{}")
+        tries[post["job_id"]] = n + 1
+        sheet.set_state(IG_RETRY_KEY, json.dumps(tries))
+        try:
+            path = telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_ig.mp4"))
+            ig_id = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
+            sheet.update("Posts", post, {"ig_id": ig_id})
+            msg = f"📸 Instagram Reel for {post['job_id']} posted on retry ✅"
+            if P.get("comment_prompt") and meta.get("prompt"):
+                try:
+                    instagram.comment(sheet, ig_id, LANG["comment"].format(prompt=meta["prompt"]))
+                except Exception as e:
+                    msg += f"\n⚠ Instagram comment failed: {str(e)[:150]}"
+            telegram.send(msg)
+        except Exception as e:
+            log.error("Instagram retry of %s failed: %s", post["job_id"], e)
+            if n + 1 >= IG_MAX_TRIES:
+                telegram.send(f"❗ Gave up on the Instagram Reel for {post['job_id']}: {str(e)[:250]}")
+        return   # one upload per run
 
 
 def auto_approve(sheet):
@@ -189,4 +233,5 @@ def run(sheet):
     expire_held(sheet)
     auto_approve(sheet)
     post_due(sheet)
+    retry_instagram(sheet)
     retry_failed(sheet)

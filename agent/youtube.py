@@ -96,9 +96,27 @@ def find_outliers(videos, ratio, min_views):
 
 
 # ---------------- upload (1600 quota units) ----------------
+def clean_text(t, max_bytes):
+    """YouTube rejects '<' and '>' in titles/descriptions/tags (prompts often have <placeholders>) and
+    counts limits in bytes, not characters."""
+    t = str(t or "").replace("<", "‹").replace(">", "›")
+    b = t.encode("utf-8")[:max_bytes]
+    return b.decode("utf-8", "ignore")
+
+
+def clean_tags(tags, max_total=450):
+    out, total = [], 0
+    for tag in tags or []:
+        tag = clean_text(tag, 60).replace(",", " ").strip()
+        if tag and total + len(tag) + 2 <= max_total:
+            out.append(tag); total += len(tag) + 2
+    return out[:15]
+
+
 def upload_short(path, title, description, tags):
     meta = {
-        "snippet": {"title": title[:100], "description": description[:4900], "tags": tags[:15],
+        "snippet": {"title": clean_text(title, 100) or "AI hack #shorts", "description": clean_text(description, 4900),
+                    "tags": clean_tags(tags),
                     "categoryId": "28", "defaultLanguage": LANG["yt_lang"], "defaultAudioLanguage": LANG["yt_lang"]},
         "status": {"privacyStatus": CFG["posting"]["youtube_privacy"], "selfDeclaredMadeForKids": False},
     }
