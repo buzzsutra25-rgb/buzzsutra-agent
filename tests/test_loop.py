@@ -508,3 +508,16 @@ def test_instagram_picks_host_by_token_type(env, monkeypatch):
     monkeypatch.setattr(instagram, "env", lambda k: {"IG_ACCESS_TOKEN": "IGold", "IG_USER_ID": "178"}[k])
     instagram.publish_reel(sh, p, "cap")
     assert "refresh_access_token" in calls[0] and calls[1].startswith("https://graph.instagram.com/")
+
+
+def test_posts_up_to_30_min_early_not_more(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=11, minute=50)      # 40 min before the 12:30 slot
+    publish.run(sh)
+    assert not env["uploads"]
+    clock["now"] = clock["now"].replace(hour=12, minute=5)       # 25 min before
+    publish.run(sh)
+    assert len(env["uploads"]) == 1
