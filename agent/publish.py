@@ -1,4 +1,5 @@
 """Poll Telegram for ✅/❌/🔁, give approved videos the next free slot, post when the slot arrives."""
+import datetime as dt
 import json, os
 from .common import CFG, LANG, WORK, log, now, parse_ts
 from .slots import next_slot, taken_slots
@@ -73,7 +74,10 @@ def set_cover(vid, cover_file_id, job_id):
 
 def post_due(sheet):
     for post in sheet.rows("Posts"):
-        if post["status"] != "approved" or not post["slot"] or parse_ts(post["slot"]) > now():
+        # GitHub starts scheduled runs late and only about hourly, so a run up to `early_minutes`
+        # before the slot posts it now instead of an hour late
+        early = dt.timedelta(minutes=P.get("early_minutes", 30))
+        if post["status"] != "approved" or not post["slot"] or parse_ts(post["slot"]) - early > now():
             continue
         meta = json.loads(post["description"] or "{}")
         path = telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_post.mp4"))
