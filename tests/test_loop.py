@@ -521,3 +521,44 @@ def test_posts_up_to_30_min_early_not_more(env, monkeypatch):
     clock["now"] = clock["now"].replace(hour=12, minute=5)       # 25 min before
     publish.run(sh)
     assert len(env["uploads"]) == 1
+
+
+def test_youtube_text_cleaned():
+    assert youtube.clean_text("Use <your topic> here", 100) == "Use ‹your topic› here"
+    assert len(youtube.clean_text("🙂" * 2000, 4900).encode()) <= 4900
+    assert youtube.clean_tags(["ai <tools>", "x" * 70] + ["tag"] * 30) [0] == "ai ‹tools›"
+
+
+def test_failing_post_gives_up_after_three(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    fake_ask_json.fc = 1
+    main.daily()
+    def bad(*a, **k): raise RuntimeError("400 invalidDescription")
+    monkeypatch.setattr(youtube, "upload_short", bad)
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    n0 = len(env["sent"])
+    for _ in range(4):
+        publish.run(sh)
+    p = sh.find("Posts", "job_id", sh.rows("Posts")[0]["job_id"])
+    msgs = [m for m in env["sent"][n0:] if "BZ" in m and ("failed" in m or "Gave up" in m)]
+    assert p["status"] == "failed" and len(msgs) == 2          # one "failed" + one "gave up", no spam
+
+
+def test_instagram_retried_in_later_run(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    monkeypatch.setitem(common.CFG["posting"], "instagram", True)
+    state = {"n": 0}
+    def flaky(*a, **k):
+        state["n"] += 1
+        if state["n"] == 1: raise RuntimeError("400 ProcessingFailedError")
+        return "ig1"
+    monkeypatch.setattr(publish.instagram, "publish_reel", flaky)
+    monkeypatch.setattr(publish.instagram, "comment", lambda *a, **k: "c1")
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.run(sh)                       # YouTube posts, Instagram fails, retry_instagram tries again
+    p = sh.rows("Posts")[0]
+    assert p["status"] == "posted" and p["ig_id"] == "ig1"
