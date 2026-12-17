@@ -8,13 +8,14 @@ A = CFG["analytics"]
 
 
 def verdict(views, baseline_views):
-    """Pure function (unit-tested). Returns (ratio, verdict)."""
+    """Pure function (unit-tested). Returns (ratio, verdict). A hit also needs `hit_min_views` real views:
+    with a tiny median (15 views), 30 views is 2x but not a hit worth remaking."""
     if len(baseline_views) < A["min_posts_for_baseline"]:
         return "", "early"
     med = statistics.median(baseline_views) or 1
     r = round(views / med, 2)
     if r >= A["hit_ratio"]:
-        return r, "hit"
+        return r, ("hit" if views >= A.get("hit_min_views", 0) else "normal")
     if r <= A["flop_ratio"]:
         return r, "flop"
     return r, "normal"
@@ -63,7 +64,10 @@ def check_posts(sheet):
             sheet.update("ContentMap", cmap, {"verdict": v, "ratio": ratio})
         note = ""
         if v == "hit":
-            hooks.remake_hooks(sheet, p); note = " → 3 new hooks queued for a remake"
+            if p.get("is_remake") == "yes":
+                note = " (already a remake, not remade again)"
+            else:
+                hooks.remake_hooks(sheet, p); note = " → queued for one remake"
         elif v == "flop":
             note = f" → lesson: {lesson(sheet, p, stats)}"
         lines.append(f"{'🔥' if v == 'hit' else '🥶' if v == 'flop' else '•'} {p['title'][:50]}: "
