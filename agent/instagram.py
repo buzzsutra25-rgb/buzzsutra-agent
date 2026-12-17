@@ -3,7 +3,7 @@ Works with both token types Meta hands out:
  - Instagram Login tokens ("IG..."): graph.instagram.com, expire after 60 days -> refreshed here every 20 days
    (kept in the Sheet 'State' tab as ig_token).
  - Unified/Facebook Login system-user tokens ("EAA..."): graph.facebook.com, never expire -> no refresh."""
-import os, time
+import datetime as dt, os, re, time
 from .common import CFG, env, http, log, now, parse_ts
 
 V = CFG["posting"]["instagram_api_version"]
@@ -37,12 +37,48 @@ def _token(sheet):
     return tok
 
 
-def publish_reel(sheet, path, caption, tries=2):
-    """Meta sometimes rejects an upload with ProcessingFailedError; a fresh container usually goes through."""
+def _norm(text):
+    return re.sub(r"\s+", " ", str(text or "")).strip().lower()[:80]
+
+
+def find_posted(sheet, caption, since):
+    """Id of a Reel on our account with this caption posted after `since`, else None. Raises if Instagram can't be read."""
+    tok = _token(sheet)
+    r = http("GET", f"{_host(tok)}/{env('IG_USER_ID')}/media",
+             params={"fields": "id,caption,timestamp", "limit": 25, "access_token": tok}).json()
+    want = _norm(caption[:2200])
+    for m in r.get("data", []):
+        try:
+            ts = dt.datetime.strptime(m.get("timestamp", ""), "%Y-%m-%dT%H:%M:%S%z")
+        except ValueError:
+            ts = None
+        if _norm(m.get("caption")) == want and (ts is None or ts >= since - dt.timedelta(minutes=10)):
+            return m["id"]
+    return None
+
+
+def publish_reel(sheet, path, caption, tries=2, since=None):
+    """Meta sometimes rejects an upload with ProcessingFailedError; a fresh container usually goes through.
+    since = when this video was first tried: before ANY retry we look for it on the account first, so an upload that
+    Meta reported as failed but actually published is never posted twice."""
+    start = now()
+    if since is not None:
+        found = find_posted(sheet, caption, since)      # can't read the account -> raise, don't risk a duplicate
+        if found:
+            log.info("Instagram Reel already on the account (%s), not posting again", found)
+            return found
     for i in range(tries):
         try:
             return _publish_reel(sheet, path, caption)
         except Exception as e:
+            try:
+                found = find_posted(sheet, caption, since or start)
+            except Exception as e2:
+                log.warning("could not check Instagram for the Reel: %s", e2)
+                found = None
+            if found:
+                log.info("Instagram reported an error but the Reel is live (%s)", found)
+                return found
             if i == tries - 1 or "ProcessingFailed" not in str(e) and "processing error" not in str(e):
                 raise
             log.warning("Instagram upload failed (%s), retrying with a new container in 60 s", str(e)[:120])
@@ -71,8 +107,12 @@ def _publish_reel(sheet, path, caption):
         time.sleep(10)
     else:
         raise RuntimeError("Instagram processing timed out")
-    r = http("POST", f"{G}/{uid}/media_publish", params={"access_token": tok}, data={"creation_id": cid}).json()
-    return r["id"]
+    try:
+        r = http("POST", f"{G}/{uid}/media_publish", params={"access_token": tok}, data={"creation_id": cid}).json()
+        return r["id"]
+    except Exception:
+        time.sleep(20)          # Meta sometimes errors/times out here although the Reel went live
+        raise
 
 
 def reel_stats(sheet, media_id):
