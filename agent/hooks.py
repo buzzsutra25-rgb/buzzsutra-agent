@@ -77,14 +77,15 @@ def run(sheet):
 
 
 def remake_hooks(sheet, post):
-    """Hit -> 3 new hooks on the same topic, queued as high-priority Ideas."""
+    """Hit -> new hook(s) on the same topic (remake_hooks_per_hit, default 1), queued as high-priority Ideas."""
+    n = CFG["analytics"].get("remake_hooks_per_hit", 1)
     bank = sorted(sheet.rows("HookBank"), key=lambda h: -float(h["ratio"] or 0))[:15]
     prompt = f"""Our Short on "{post['topic']}" was a HIT with this hook: "{post['hook']}".
-Write 3 NEW hooks for a remake of the same topic, each a different hook type from {HOOK_TYPES}.
+Write {n} NEW hooks for a remake of the same topic (pick the hook types most likely to beat it) from {HOOK_TYPES}.
 In {LANG["name"]}, max 12 words each, must create curiosity in under 3 seconds.
 Winning hooks from our niche (English and Hinglish channels; adapt ideas, don't copy) for inspiration: {[h['hook_line'] or h['onscreen_text'] for h in bank]}
 Return JSON list of objects: {{"hook": "...", "hook_type": "..."}}"""
-    hooks = gemini.ask_json(prompt)[:3]
+    hooks = gemini.ask_json(prompt)[:n]
     rows = sheet.rows("Ideas")
     for i, h in enumerate(hooks):
         sheet.add("Ideas", {"idea_id": f"{post['job_id']}-r{i+1}", "topic": post["topic"], "hook": h["hook"],
