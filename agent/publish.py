@@ -86,6 +86,7 @@ def post_due(sheet):
             if P["youtube"] and not post["yt_id"]:
                 vid, status = youtube.upload_short(path, post["title"], meta.get("yt", ""), meta.get("tags", []))
                 changes["yt_id"] = vid
+                sheet.update("Posts", post, {"yt_id": vid})      # saved at once: a later error never re-uploads it
                 links.append(f"YouTube: https://youtube.com/shorts/{vid}")
                 if meta.get("cover"):
                     links.append(set_cover(vid, meta["cover"], post["job_id"]))
@@ -94,7 +95,9 @@ def post_due(sheet):
                                  f"Make it public: https://studio.youtube.com/video/{vid}/edit")
             if P["instagram"] and not post["ig_id"]:
                 try:   # Instagram trouble must never stop the YouTube post
-                    changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
+                    changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]),
+                                                              since=_ig_since(sheet, post))
+                    sheet.update("Posts", post, {"ig_id": changes["ig_id"]})
                     links.append("Instagram: posted ✅")
                 except Exception as e:
                     log.error("Instagram post of %s failed: %s", post["job_id"], e)
@@ -132,6 +135,19 @@ def post_due(sheet):
             telegram.send(f"🚀 Posted {post['job_id']} — {post['title']}\n" + "\n".join(links))
 
 
+def _ig_since(sheet, post):
+    """None on the first Instagram try of a video; on any later try, when the first one started
+    (publish_reel then checks the account before uploading again)."""
+    tried = json.loads(sheet.get_state("ig_tried", "{}") or "{}")
+    first = tried.get(post["job_id"])
+    if not first:
+        tried = {k: v for k, v in tried.items() if (now() - parse_ts(v)).days < 3}
+        tried[post["job_id"]] = now().isoformat(timespec="minutes")
+        sheet.set_state("ig_tried", json.dumps(tried))
+        return None
+    return parse_ts(first) - dt.timedelta(minutes=5)
+
+
 MAX_POST_FAILS = 3
 IG_RETRY_KEY = "ig_retries"
 IG_MAX_TRIES = 3            # 1 at posting time + 2 later runs
@@ -155,7 +171,7 @@ def retry_instagram(sheet):
         sheet.set_state(IG_RETRY_KEY, json.dumps(tries))
         try:
             path = telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_ig.mp4"))
-            ig_id = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]))
+            ig_id = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]), since=posted - dt.timedelta(minutes=30))
             sheet.update("Posts", post, {"ig_id": ig_id})
             msg = f"📸 Instagram Reel for {post['job_id']} posted on retry ✅"
             if P.get("comment_prompt") and meta.get("prompt"):
