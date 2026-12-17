@@ -36,14 +36,15 @@ SAMPLE = json.load(open(os.path.join(os.path.dirname(__file__), "sample_script.j
 
 def fake_ask_json(prompt, search=False, **k):
     if "content strategist" in prompt:
-        return [{"topic": f"Topic {i}", "category": "jobs", "hook": f"Hook {i}", "hook_type": "Question",
+        fake_ask_json.tn += 3
+        return [{"topic": f"Topic idea{fake_ask_json.tn + i}", "category": "jobs", "hook": f"Hook {i}", "hook_type": "Question",
                  "angle": "x", "reference_video_id": ""} for i in range(3)]
     if "COMPLETE 45-75 second Shorts" in prompt:
         return copy.deepcopy(SAMPLE)
     if "fact-checker" in prompt:
         fake_ask_json.fc += 1
         return {"pass": fake_ask_json.fc % 2 == 0, "issues": [{"claim": "c", "problem": "p", "fix": "f"}], "sources": ["https://x.com"]}
-    if "3 NEW hooks" in prompt:
+    if "NEW hooks for a remake" in prompt:
         return [{"hook": f"New hook {i}", "hook_type": "Story"} for i in range(3)]
     if "specific competitor report" in prompt:
         return {"per_channel": [{"channel": "TUC0", "summary": "Does X."}], "what_works": ["Question hooks 3x"],
@@ -60,6 +61,7 @@ def fake_ask_json(prompt, search=False, **k):
 
 
 fake_ask_json.fc = 0
+fake_ask_json.tn = 0
 
 
 @pytest.fixture
@@ -224,6 +226,7 @@ def test_outlier_math():
 def test_verdict():
     assert analytics.verdict(100, [1, 2])[1] == "early"
     assert analytics.verdict(300, [100] * 5) == (3.0, "hit")
+    assert analytics.verdict(45, [15] * 5) == (3.0, "normal")                  # 3x a tiny median is not a hit
     assert analytics.verdict(40, [100] * 5) == (0.4, "flop")
     assert analytics.verdict(100, [100] * 5) == (1.0, "normal")
 
@@ -262,7 +265,7 @@ def test_full_loop(env):
     analytics.run(sh)
     p0 = sh.find("Posts", "job_id", posts[0]["job_id"])
     assert p0["verdict"] == "hit" and p0["ratio"] == "5.0"
-    assert len([i for i in sh.rows("Ideas") if i["priority"] == "high"]) == 3
+    assert len([i for i in sh.rows("Ideas") if i["priority"] == "high"]) == 1     # one remake per hit
     assert "BuzzSutra daily report" in env["sent"][-1]
     # next day: strategy uses one remake from the queue
     clock["now"] += dt.timedelta(days=1)
@@ -562,3 +565,116 @@ def test_instagram_retried_in_later_run(env, monkeypatch):
     publish.run(sh)                       # YouTube posts, Instagram fails, retry_instagram tries again
     p = sh.rows("Posts")[0]
     assert p["status"] == "posted" and p["ig_id"] == "ig1"
+
+
+# ---------- repeat fixes (Dec 17)
+from agent import topics
+
+
+def test_same_problem_different_wording_is_a_repeat():
+    assert topics.similar("Make Any Photo Dance in 30 Seconds (Free)", "Secret AI Turns Photos Into Dancing Clips")
+    assert topics.similar("Make Any Photo Dance in 60 Seconds", "Hidden AI Trick to Animate Any Image")
+    assert topics.similar("Noisy phone mic? Fix it in 10 seconds", "Turn Phone Audio into Studio Sound in Seconds")
+    assert topics.similar("Make your pet photo talk in seconds", "Make Any Pet Talk in 10 Seconds (Free)")
+    assert topics.similar("Turn 20 Pages into a Quiz in 10 Seconds", "Turn 50-page PDFs into Practice Tests in 10s")
+    assert not topics.similar("Fix Blurry Photos in 10 Seconds", "Photo to Excel table in 5 seconds")
+    assert not topics.similar("Create Viral Talking Videos with Hedra", "Create Viral Stickman Videos for FREE")
+    assert not topics.similar("Make your pet photo talk", "Translate your video in your real voice")
+
+
+def test_strategy_rejects_repeats_and_asks_again(env, monkeypatch):
+    sh = env["sheet"]
+    sh.add("ContentMap", {"topic": "Make Any Photo Dance in 30 Seconds", "date": "2026-11-25"})
+    sh.add("ContentMap", {"topic": "Fix muffled phone audio", "date": "2026-11-28"})
+    calls = []
+    def ask(prompt, **k):
+        if "content strategist" in prompt:
+            calls.append(prompt)
+            if len(calls) == 1:
+                return [{"topic": "Make Any Photo Dance in 60 Seconds", "hook_type": "Question"},
+                        {"topic": "Noisy phone mic fix", "hook_type": "Question"},
+                        {"topic": "Summarize long PDFs", "hook_type": "Question"}]
+            return [{"topic": "Remove photo background", "hook_type": "Question"},
+                    {"topic": "Write cover letters fast", "hook_type": "Question"}]
+        return fake_ask_json(prompt, **k)
+    monkeypatch.setattr(gemini, "ask_json", ask)
+    monkeypatch.setattr(strategy.research, "trending_now", lambda s, n: [])
+    jobs = strategy.plan(sh)
+    assert [j["topic"] for j in jobs] == ["Summarize long PDFs", "Remove photo background", "Write cover letters fast"]
+    assert "Pick 2 topics" in calls[1] and "REJECTED as repeats" in calls[1] and "Make Any Photo Dance in 60" in calls[1]
+    assert "took off" not in calls[0]
+
+
+def test_only_one_remake_per_week_and_never_a_remake_of_a_remake(env, monkeypatch):
+    sh = env["sheet"]
+    monkeypatch.setattr(strategy.research, "trending_now", lambda s, n: [])
+    sh.add("Posts", {"job_id": "R1", "is_remake": "yes", "created": "2026-11-27T12:00"})      # remake 4 days ago
+    sh.add("Ideas", {"idea_id": "A-r1", "topic": "Pet talk", "hook": "h", "source_job": "A", "priority": "high", "added": "2026-11-30"})
+    assert not any(j.get("is_remake") for j in strategy.plan(sh))                            # inside the 7-day gap
+    env["clock"]["now"] += dt.timedelta(days=4)
+    sh.add("Ideas", {"idea_id": "R1-r1", "topic": "x", "hook": "h", "source_job": "R1", "priority": "high", "added": "2026-12-04"})
+    jobs = strategy.plan(sh)
+    assert [j["idea_id"] for j in jobs if j.get("is_remake")] == ["A-r1"]
+    assert sh.find("Ideas", "idea_id", "R1-r1")["used"] == "skipped"                         # remake of a remake dropped
+
+
+def test_hit_that_is_a_remake_is_not_remade(env):
+    sh, clock = env["sheet"], env["clock"]
+    for i in range(5):
+        sh.add("Posts", {"job_id": f"old{i}", "status": "posted", "checked_at": "x", "yt_views": "100"})
+    sh.add("Posts", {"job_id": "R9", "status": "posted", "is_remake": "yes", "yt_id": "ytR",
+                     "posted_at": (clock["now"] - dt.timedelta(days=4)).isoformat(), "topic": "t", "hook": "h", "title": "x"})
+    env["views"]["ytR"] = 900
+    analytics.run(sh)
+    assert sh.find("Posts", "job_id", "R9")["verdict"] == "hit" and sh.rows("Ideas") == []
+
+
+def test_instagram_retry_finds_reel_already_live_and_does_not_repost(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    monkeypatch.setitem(common.CFG["posting"], "instagram", True)
+    monkeypatch.setattr(publish.instagram, "comment", lambda *a, **k: "c1")
+    def fails_but_published(*a, **k): raise RuntimeError("Instagram processing timed out")
+    monkeypatch.setattr(publish.instagram, "_publish_reel", fails_but_published)
+    live = {"data": []}
+    monkeypatch.setattr(publish.instagram, "find_posted", lambda s, cap, since: live["data"][0] if live["data"] else None)
+    monkeypatch.setattr(publish.instagram.time, "sleep", lambda s: None)
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    live["data"] = []
+    publish.post_due(sh)                                   # Meta says it failed, nothing on the account yet
+    p = sh.rows("Posts")[0]
+    assert p["status"] == "posted" and p["ig_id"] == ""
+    live["data"] = ["igLIVE"]                              # ...but it actually went live a bit later
+    uploads = []
+    monkeypatch.setattr(publish.instagram, "_publish_reel", lambda *a: uploads.append(1) or "igNEW")
+    publish.retry_instagram(sh)
+    assert sh.rows("Posts")[0]["ig_id"] == "igLIVE" and uploads == []
+
+
+def test_instagram_error_after_publish_is_caught_on_the_spot(env, monkeypatch):
+    monkeypatch.setattr(publish.instagram, "_publish_reel", lambda *a: (_ for _ in ()).throw(RuntimeError("500 media_publish")))
+    monkeypatch.setattr(publish.instagram, "find_posted", lambda s, cap, since: "igOK")
+    assert publish.instagram.publish_reel(env["sheet"], "x.mp4", "cap") == "igOK"
+
+
+def test_instagram_retry_skipped_when_account_cannot_be_checked(env, monkeypatch):
+    def down(*a): raise RuntimeError("API down")
+    monkeypatch.setattr(publish.instagram, "find_posted", down)
+    monkeypatch.setattr(publish.instagram, "_publish_reel", lambda *a: "igDUP")
+    with pytest.raises(RuntimeError):
+        publish.instagram.publish_reel(env["sheet"], "x.mp4", "cap", since=env["clock"]["now"])
+
+
+def test_youtube_id_saved_even_if_later_step_crashes(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    monkeypatch.setitem(common.CFG["posting"], "instagram", False)
+    monkeypatch.setattr(publish, "set_cover", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.post_due(sh)
+    publish.post_due(sh)
+    assert sh.rows("Posts")[0]["yt_id"] == "yt1" and env["uploads"].count(env["uploads"][0]) == 1
