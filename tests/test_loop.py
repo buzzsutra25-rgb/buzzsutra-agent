@@ -39,7 +39,7 @@ def fake_ask_json(prompt, search=False, **k):
         fake_ask_json.tn += 3
         return [{"topic": f"Topic idea{fake_ask_json.tn + i}", "category": "jobs", "hook": f"Hook {i}", "hook_type": "Question",
                  "angle": "x", "reference_video_id": ""} for i in range(3)]
-    if "COMPLETE 45-75 second Shorts" in prompt:
+    if "result-first 15-20 second Shorts" in prompt:
         return copy.deepcopy(SAMPLE)
     if "fact-checker" in prompt:
         fake_ask_json.fc += 1
@@ -111,6 +111,11 @@ def env(monkeypatch, tmp_path):
         open(out, "wb").write(b"mp4"); cv = out + "_cover.jpg"; open(cv, "wb").write(b"jpg")
         return {"total": 38, "voice": "edge", "layout_problems": [], "stills": [], "cover": cv}
     monkeypatch.setattr(produce, "render", fake_render)
+    monkeypatch.setattr(produce.images, "prepare", lambda sc, d, j: sc.update(images={"kind": "photo", "after": "a.jpg", "before": "b.jpg", "effect": "none"}))
+    monkeypatch.setattr(telegram, "send_video", lambda p, c="": "vid_" + os.path.basename(p))
+    monkeypatch.setitem(common.CFG["production"], "videos_per_day", 3)          # the loop tests use 3 a day
+    monkeypatch.setitem(common.CFG["posting"], "slots", ["12:30", "18:30", "21:00"])
+    monkeypatch.setattr(publish.ig_dm, "run", lambda s: 0)
     sent, cbs = [], []
     monkeypatch.setattr(telegram, "send", lambda t: sent.append(t))
     previews = []
@@ -254,7 +259,7 @@ def test_full_loop(env):
     publish.run(sh)
     p0 = sh.find("Posts", "job_id", posts[0]["job_id"])
     assert p0["status"] == "posted" and p0["yt_id"] == "yt1"
-    assert env["comments"] and env["comments"][0][0] == "yt1" and "[paste your line]" in env["comments"][0][1] and "Full prompt" in env["comments"][0][1]
+    assert env["comments"] and env["comments"][0][0] == "yt1" and "3D cartoon space hero" in env["comments"][0][1] and "Full prompt" in env["comments"][0][1]
     assert "Full prompt" in json.loads(p0["description"])["yt"]
     assert sh.find("ContentMap", "job_id", posts[0]["job_id"])["status"] == "Made"
     # build a baseline of 5 checked posts, then a hit and a flop
@@ -421,7 +426,7 @@ def test_last_round_removes_disputed_claims(env, monkeypatch):
     def fc_fail_until_strip(prompt, search=False, **k):
         if "FINAL FIX" in prompt:
             seen.append("strip"); d = copy.deepcopy(SAMPLE); d["scenes"][1]["cap"] = "Has a free plan"; return d
-        if "COMPLETE 45-75 second Shorts" in prompt:
+        if "result-first 15-20 second Shorts" in prompt:
             return copy.deepcopy(SAMPLE)
         if "strict fact-checker" in prompt:
             return {"pass": "Has a free plan" in prompt, "issues": [{"claim": "X is completely free", "problem": "freemium", "fix": "free plan"}]}
@@ -678,3 +683,142 @@ def test_youtube_id_saved_even_if_later_step_crashes(env, monkeypatch):
     publish.post_due(sh)
     publish.post_due(sh)
     assert sh.rows("Posts")[0]["yt_id"] == "yt1" and env["uploads"].count(env["uploads"][0]) == 1
+
+
+# ---------- result-first videos + Instagram DMs (Dec 24)
+from agent import images, ig_dm
+REAL_DM_RUN, REAL_PREPARE = ig_dm.run, images.prepare
+
+
+def test_script_rules_for_result_first_format():
+    for change, msg in [(lambda d: d.pop("visuals"), "visuals"), (lambda d: d["visuals"].update(before_prompt=""), "before_prompt"),
+                        (lambda d: d["scenes"].pop(3), "reveal"), (lambda d: d.update(full_prompt="x" * 1000), "too long"),
+                        (lambda d: d["scenes"][1].update(cap=" ".join(["w"] * 14)), "split it")]:
+        bad = copy.deepcopy(SAMPLE); change(bad)
+        with pytest.raises(AssertionError, match=msg):
+            script.validate(bad)
+
+
+def test_text_result_shows_the_real_ai_answer(env, monkeypatch):
+    sc = copy.deepcopy(SAMPLE); sc["visuals"]["kind"] = "text"
+    sc["scenes"][3] = {"type": "before_after", "before": "Handled sales", "after": "INVENTED", "vo": "Look at that", "cap": "Look at that"}
+    monkeypatch.setattr(script, "write", lambda *a, **k: copy.deepcopy(sc))
+    monkeypatch.setattr(script, "fact_check", lambda s: {"pass": True})
+    out, _ = script.produce({"topic": "t"})
+    assert out["scenes"][3]["after"] == "Grew sales 32% in 12 months."
+
+
+def test_instagram_version_and_caption():
+    ig = script.instagram_version(SAMPLE)
+    assert "DM" in ig["scenes"][-1]["cap"] and "comments" in SAMPLE["scenes"][-1]["cap"]
+    c = script.instagram_caption("Line one\nFull prompt in the comments 👇\n#ai #x")
+    assert "in the comments" not in c and c.splitlines()[-1] == "#ai #x" and 'Comment "AI Prompt"' in c
+    assert script.instagram_caption(c) == c
+
+
+def test_no_picture_no_video(env, monkeypatch):
+    def none(*a): raise RuntimeError("no image")
+    monkeypatch.setattr(produce.images, "prepare", none)
+    with pytest.raises(RuntimeError):
+        produce.make(env["sheet"], {"topic": "t", "hook": "h", "hook_type": "Question"}, "J1")
+    assert env["sheet"].rows("Posts") == []
+
+
+def test_pollinations_waits_then_gets_image(monkeypatch, tmp_path):
+    n, slept = {"n": 0}, []
+    class R:
+        def __init__(s, c, t, b): s.status_code, s.headers, s.content = c, {"content-type": t}, b
+    def get(url, timeout=0):
+        n["n"] += 1
+        return R(402, "text/html", b"") if n["n"] < 3 else R(200, "image/jpeg", b"\xff\xd8" + b"x" * 6000)
+    monkeypatch.setattr(images.requests, "get", get); monkeypatch.setattr(images.time, "sleep", slept.append)
+    monkeypatch.delenv("CF_ACCOUNT_ID", raising=False)
+    images.generate("a cat", str(tmp_path / "a.jpg"), 1)
+    assert slept == [50, 50] and (tmp_path / "a.jpg").exists()
+
+
+def test_cloudflare_first_when_secrets_exist(monkeypatch, tmp_path):
+    import base64
+    monkeypatch.setenv("CF_ACCOUNT_ID", "a"); monkeypatch.setenv("CF_API_TOKEN", "b")
+    class R:
+        status_code = 200
+        def json(s): return {"result": {"image": base64.b64encode(b"\xff\xd8" + b"x" * 6000).decode()}}
+    monkeypatch.setattr(images.requests, "post", lambda *a, **k: R())
+    monkeypatch.setattr(images, "_pollinations", lambda *a: 1 / 0)
+    images.generate("a cat", str(tmp_path / "a.jpg"), 1)
+
+
+def test_bad_picture_is_redone_once_then_fails(monkeypatch, tmp_path):
+    seeds = []
+    monkeypatch.setattr(images, "generate", lambda p, path, seed: seeds.append(seed))
+    monkeypatch.setattr(images, "looks_ok", lambda *a: False)
+    with pytest.raises(RuntimeError, match="no usable"):
+        REAL_PREPARE(copy.deepcopy(SAMPLE), str(tmp_path), "J")
+    assert len(seeds) == 2
+
+
+def test_posting_uses_ig_video_and_no_public_prompt_there(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    monkeypatch.setitem(common.CFG["posting"], "require_approval", False)
+    got, ig_comments = [], []
+    monkeypatch.setattr(telegram, "download", lambda fid, dest: got.append(fid) or dest)
+    monkeypatch.setattr(publish.instagram, "publish_reel", lambda *a, **k: "ig1")
+    monkeypatch.setattr(publish.instagram, "comment", lambda *a: ig_comments.append(a))
+    fake_ask_json.fc = 1
+    main.daily()
+    clock["now"] = clock["now"].replace(hour=12, minute=35)
+    publish.run(sh)
+    assert any(g.startswith("vid_") and g.endswith("_ig.mp4") for g in got)
+    assert ig_comments == [] and len(env["comments"]) == 1            # YouTube still gets the prompt comment
+
+
+@pytest.fixture
+def dm(env, monkeypatch):
+    sh, clock = env["sheet"], env["clock"]
+    sh.add("Posts", {"job_id": "J1", "status": "posted", "ig_id": "M1", "posted_at": (clock["now"] - dt.timedelta(days=1)).isoformat(),
+                     "description": json.dumps({"prompt": "THE PROMPT"})})
+    monkeypatch.setattr(ig_dm, "now", lambda: clock["now"])
+    monkeypatch.setattr(ig_dm.instagram, "_token", lambda s: "IGx")
+    monkeypatch.setattr(ig_dm, "env", lambda k: "178")
+    st = {"calls": [], "fail": None}
+    ts = "2026-11-30T20:00:00+0000"
+    data = [{"id": "c1", "text": "AI Prompt", "username": "ravi", "timestamp": ts}, {"id": "c2", "text": "ai prompt pls", "username": "asha", "timestamp": ts},
+            {"id": "c3", "text": "nice video", "username": "x", "timestamp": ts}, {"id": "c4", "text": "prompt", "username": "buzzsutra.ai", "timestamp": ts},
+            {"id": "c5", "text": "AI prompt", "username": "old", "timestamp": "2026-11-20T10:00:00+0000"}]
+    class R:
+        def json(s): return {"data": data}
+    def http(method, url, **k):
+        if method == "GET": return R()
+        st["calls"].append((url.split("/")[-2] + "/" + url.split("/")[-1], k))
+        if url.endswith("/messages") and st["fail"]:
+            r = type("X", (), {"status_code": st["fail"]})()
+            raise common.requests.HTTPError("refused", response=r)
+        return R()
+    monkeypatch.setattr(ig_dm, "http", http)
+    return sh, st, env
+
+
+def test_dm_sent_once_per_comment(dm):
+    sh, st, env = dm
+    assert REAL_DM_RUN(sh) == 2
+    msgs = [k["json"] for u, k in st["calls"] if u == "178/messages"]
+    assert [m["recipient"]["comment_id"] for m in msgs] == ["c1", "c2"] and "THE PROMPT" in msgs[0]["message"]["text"]
+    st["calls"].clear()
+    assert REAL_DM_RUN(sh) == 0 and st["calls"] == []
+
+
+def test_dm_refused_gives_prompt_as_reply(dm):
+    sh, st, env = dm
+    st["fail"] = 403
+    REAL_DM_RUN(sh)
+    replies = [k["data"]["message"] for u, k in st["calls"] if u.endswith("/replies")]
+    assert len(replies) == 2 and all("THE PROMPT" in r for r in replies) and any("refused 2 DM" in m for m in env["sent"])
+
+
+def test_dm_temporary_error_is_retried_not_dropped(dm):
+    sh, st, env = dm
+    st["fail"] = 503
+    REAL_DM_RUN(sh)
+    assert not [u for u, k in st["calls"] if u.endswith("/replies")]
+    st["fail"] = None
+    assert REAL_DM_RUN(sh) == 2

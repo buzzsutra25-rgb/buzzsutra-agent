@@ -1,147 +1,85 @@
 {
- "title": "Fix your resume in 2 minutes with free AI 🔥 #shorts",
- "description": "Turn weak resume lines into strong, number-backed achievements using any free AI chatbot.\nStep 1: open ChatGPT or Gemini. Step 2: paste one weak line with the prompt below. Step 3: match keywords from the job description.\nPro tip: only use real numbers.\nSource: chatgpt.com, gemini.google.com",
+ "title": "Turn Your Pet Photo Into a 3D Cartoon Free #shorts",
+ "cover_text": "Pet to *3D HERO*",
+ "description": "Turn a normal pet photo into a 3D cartoon space hero.\nStep 1: open the Gemini app. Step 2: upload a clear photo and paste the prompt. Step 3: save your picture.\nTip: use a photo where the face is clear.\nSource: gemini.google.com",
  "tags": [
-  "ai tools",
-  "resume tips",
-  "chatgpt prompts",
+  "pet photo to cartoon",
+  "ai photo editing",
   "gemini ai",
-  "job hunting",
-  "ai hacks"
+  "3d cartoon ai",
+  "ai tools",
+  "free ai tools"
  ],
- "ig_caption": "Your resume, upgraded in 2 minutes 🤖\nSave this for your next job application.\nFull prompt in the comments 👇\n#aitools #resume #chatgpt #gemini #jobsearch #careertips",
- "full_prompt": "You are an expert recruiter. Here is one line from my resume: \"[paste your line]\". Rewrite it as a strong achievement bullet that starts with an action verb and shows a measurable result. My real numbers are: [your sales/team/time numbers]. Give me 3 options, each under 20 words.",
+ "ig_caption": "Your pet, but a 3D space hero 🚀\nSave this for later.\n#aitools #petphoto #geminiai #aiart #dogsofinstagram #buzzsutra",
+ "full_prompt": "Turn the pet in my photo into a cute 3D cartoon space hero. Keep the same breed, fur colour and markings. Give it big glossy eyes, soft fluffy fur and a happy smile. Put it in front of a vibrant [purple and blue] galaxy with glowing planets. Use soft movie-poster lighting and high detail. No text.",
+ "visuals": {
+  "kind": "photo",
+  "result_prompt": "Cute cartoon 3D golden retriever puppy with fluffy orange fur, red collar, big glossy eyes, happy smile, sitting in front of a vibrant purple and blue galaxy background, glowing planets, movie poster lighting",
+  "before_effect": "none",
+  "before_prompt": "Phone photo of a golden retriever puppy with a red collar sitting on a grey sofa at home, looking at camera, natural daylight"
+ },
  "sources": [
-  "https://chatgpt.com",
   "https://gemini.google.com"
  ],
  "scenes": [
   {
    "type": "hook",
-   "title": "SENDING RESUMES...",
-   "icon": "📄",
-   "badge": "Interview calls: 0",
-   "vo": "Sending resumes but getting zero interview calls?",
-   "cap": "Sending resumes but getting zero interview calls?"
-  },
-  {
-   "type": "statement",
-   "title": "This *FREE AI* trick",
-   "sub": "fixes it in 2 minutes",
-   "stamp": "2 MIN",
-   "icon": "⚡",
-   "vo": "This free AI trick fixes it in two minutes.",
-   "cap": "This free AI trick fixes it in two minutes."
+   "title": "PET TO 3D HERO",
+   "vo": "Turn your pet into a 3D space hero.",
+   "cap": "Turn your pet into a 3D space hero."
   },
   {
    "type": "step",
    "pill": "STEP 1",
-   "title": "Open any *FREE* AI chatbot",
+   "title": "Upload a *pet photo*",
    "chips": [
     {
-     "icon": "💬",
-     "label": "ChatGPT",
+     "icon": "✨",
+     "label": "Gemini app",
      "tag": "FREE"
     },
     {
-     "icon": "✨",
-     "label": "Gemini",
-     "tag": "FREE"
+     "icon": "🐶",
+     "label": "Your photo",
+     "tag": ""
     }
    ],
-   "vo": "Step one. Open ChatGPT or Gemini. Both are free.",
-   "cap": "Step one. Open ChatGPT or Gemini. Both are free."
+   "vo": "Open Gemini and upload a pet photo.",
+   "cap": "Open Gemini and upload a pet photo."
   },
   {
    "type": "chat",
    "pill": "STEP 2",
-   "prompt": "Make this resume line stronger with numbers, in one line: \"Handled sales in my area.\"",
-   "answer": "Grew area sales by 32% in 12 months by onboarding 45 new retailers and improving repeat orders.",
-   "note": "Use your real numbers",
-   "vo": "Step two. Paste one weak line, and ask for a stronger version with numbers.",
-   "cap": "Step two. Paste one weak line, and ask for a stronger version with numbers."
+   "prompt": "Turn my pet into a cute 3D cartoon space hero. Big glossy eyes, fluffy fur, purple galaxy background.",
+   "note": "",
+   "vo": "Paste this prompt and hit send.",
+   "cap": "Paste this prompt and hit send."
   },
   {
-   "type": "before_after",
+   "type": "reveal",
    "pill": "RESULT",
-   "before": "Handled sales in my area.",
-   "after": "Grew area sales by *32%* in *12 months* with *45 new retailers*",
-   "vo": "Look at that. A boring line became a real achievement.",
-   "cap": "Look at that. A boring line became a real achievement."
-  },
-  {
-   "type": "prompt_card",
-   "pill": "COPY THIS",
-   "title": "Use this exact prompt",
-   "text": "You are an expert recruiter. Here is one line from my resume: \"[paste your line]\". Rewrite it as a strong achievement bullet that starts with an action verb and shows a measurable result. My real numbers are: [your sales/team/time numbers]. Give me 3 options, each under 20 words.",
-   "vo": "Here's the full prompt. Fill the brackets with your line and real numbers.",
-   "cap": "Here's the full prompt. Fill the brackets with your line and real numbers."
+   "vo": "Look at that. Same pup, new planet.",
+   "cap": "Look at that. Same pup, new planet."
   },
   {
    "type": "statement",
-   "title": "Ask for *3 options*",
-   "sub": "then pick the best one",
-   "icon": "🎯",
-   "vo": "Ask for three options, then pick the one that sounds like you.",
-   "cap": "Ask for three options, then pick the one that sounds like you."
-  },
-  {
-   "type": "checklist",
-   "pill": "STEP 3",
-   "title": "Match the job description",
-   "items": [
-    "Paste the job description",
-    "Ask for the top keywords",
-    "Add them to your *resume*"
-   ],
-   "vo": "Step three. Paste the job description and ask for its top keywords.",
-   "cap": "Step three. Paste the job description and ask for its top keywords."
-  },
-  {
-   "type": "statement",
-   "title": "Add the *keywords*",
-   "sub": "so the ATS shortlists you",
-   "icon": "🔑",
-   "vo": "Add those keywords to your resume, so filters shortlist you.",
-   "cap": "Add those keywords to your resume, so filters shortlist you."
-  },
-  {
-   "type": "statement",
-   "title": "Never use *fake numbers*",
-   "sub": "recruiters will check",
-   "stamp": "❌",
-   "icon": "🚫",
-   "vo": "One mistake to avoid. Never add fake numbers. Recruiters check.",
-   "cap": "One mistake to avoid. Never add fake numbers. Recruiters check."
-  },
-  {
-   "type": "checklist",
-   "pill": "PRO TIP",
-   "title": "Before you apply",
-   "items": [
-    "Start with an action verb",
-    "One resume per *job*",
-    "Keep bullets under 2 lines"
-   ],
-   "vo": "Pro tip. Start every bullet with an action verb, and tailor each resume.",
-   "cap": "Pro tip. Start every bullet with an action verb, and tailor each resume."
+   "title": "Use a *clear face* photo",
+   "sub": "dark photos lose the fur colour",
+   "icon": "💡",
+   "vo": "Tip. Use a photo with a clear face.",
+   "cap": "Tip. Use a photo with a clear face."
   },
   {
    "type": "cta",
-   "title": "*1 FREE* AI hack daily",
+   "title": "*Free* AI hack daily",
    "button": "FOLLOW",
-   "sub": "Full prompt in the comments 👇",
-   "vo": "The full prompt is in the comments. Follow for a new AI hack every day.",
-   "cap": "The full prompt is in the comments. Follow for a new AI hack every day."
+   "sub": "Full prompt in the comments",
+   "vo": "Full prompt is in the comments. Follow for more.",
+   "cap": "Full prompt is in the comments. Follow for more."
   }
  ],
  "titles": [
-  "Zero Interview Calls? Fix Your Resume in 2 Min",
-  "Your Resume Is Getting Ignored. Here's Why",
-  "Stop Writing Resume Lines Like This",
-  "Turn Weak Resume Lines Into Wins (Free AI)",
-  "Recruiters Skip This. Fix It in 2 Minutes"
- ],
- "cover_text": "Zero *interview* calls?",
- "cover_emoji": "📄"
+  "Turn Your Pet Photo Into a 3D Cartoon Free #shorts",
+  "How to Turn a Pet Photo Into a 3D Cartoon #shorts"
+ ]
 }
