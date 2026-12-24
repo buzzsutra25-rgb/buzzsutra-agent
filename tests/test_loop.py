@@ -743,9 +743,11 @@ def test_cloudflare_first_when_secrets_exist(monkeypatch, tmp_path):
     class R:
         status_code = 200
         def json(s): return {"result": {"image": base64.b64encode(b"\xff\xd8" + b"x" * 6000).decode()}}
-    monkeypatch.setattr(images.requests, "post", lambda *a, **k: R())
+    sent = []
+    monkeypatch.setattr(images.requests, "post", lambda *a, **k: sent.append(k["json"]) or R())
     monkeypatch.setattr(images, "_pollinations", lambda *a: 1 / 0)
     images.generate("a cat", str(tmp_path / "a.jpg"), 1)
+    assert set(sent[0]) == {"prompt", "steps"}          # Cloudflare answers 400 to any other field (e.g. seed)
 
 
 def test_bad_picture_is_redone_once_then_fails(monkeypatch, tmp_path):
