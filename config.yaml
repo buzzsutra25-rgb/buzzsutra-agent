@@ -86,8 +86,8 @@ research:
   hooks_minutes: 8                 # time limit for watching videos; the rest are analysed from their titles
 
 production:
-  videos_per_day: 3
-  target_seconds: "45-75"          # fuller videos: complete steps, not just teasers
+  videos_per_day: 1                # one strong video a day (was 3: views per video kept falling)
+  target_seconds: "15-20"          # result first, then how to do it
   remakes_per_day: 1               # of which, slots reserved for remaking hits (when available, max 1)
   remake_gap_days: 7               # at most one remake per week
   topic_memory_days: 30            # never repeat a problem covered in the last 30 days (any wording/tool)
@@ -103,15 +103,21 @@ production:
 
 posting:
   timezone: "Asia/Kolkata"
-  slots: ["12:30", "18:30", "21:00"]   # videos go out at the next free slot (poll.yml checks every 30 min)
+  slots: ["18:30"]                 # videos go out at the next free slot (poll.yml checks every 30 min)
   early_minutes: 30                # a posting run up to 30 min before a slot posts it (GitHub runs are late/irregular)
   require_approval: false          # false = post automatically; Telegram gets each video with a "Don't post" button
   hold_flagged: true               # still hold a video for your ✅ if its fact check or frame check failed
   youtube: true
   youtube_privacy: "public"        # unaudited API projects get forced to private — see README
-  comment_prompt: true             # post the full prompt as the first comment (YouTube + Instagram)
+  comment_prompt: true             # post the full prompt as the first comment (YouTube only for new videos)
   instagram: true                  # posts each Short as a Reel too (secrets IG_ACCESS_TOKEN + IG_USER_ID)
+  instagram_username: "buzzsutra.ai"
+  instagram_dm_prompt: true        # viewers comment "AI Prompt" -> the prompt is sent by DM (checked with every posting run)
+  dm_watch_days: 30                # Reels up to this old are checked for new comments
   instagram_api_version: "v23.0"
+
+images:                            # AI pictures of the result: Cloudflare (if its secrets exist), else Pollinations
+  max_tries: 14                    # Pollinations gives 1 free image per 45 s; tries before the video is retried later
 
 analytics:
   check_after_hours: 72
