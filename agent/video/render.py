@@ -1,6 +1,6 @@
 """Script JSON -> 1080x1920 MP4. Headless Chrome draws each frame of template.html, FFmpeg encodes.
 Run alone for a test:  python -m agent.video.render tests/sample_script.json out.mp4"""
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
 from ..common import CFG, LANG, log
 from . import audio
@@ -27,9 +27,15 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
     total, voice = audio.build(scenes, wav, lead=lead)
     name = CFG["channel"]["name"]
     brand = [name[:4], name[4:]] if len(name) > 4 else [name, ""]
-    data = {"brand": brand, "total": total, "scenes": scenes,
+    pic = script.get("images")
+    if pic:                                   # AI picture of the result (images.py) -> file links the page can open
+        link = lambda p: pathlib.Path(os.path.abspath(p)).as_uri() if p else ""
+        answer = next((s.get("answer") for s in scenes if s["type"] == "chat"), "") if pic["kind"] == "text" else ""
+        answer = answer if len(answer) <= 130 else answer[:127].rsplit(" ", 1)[0] + "..."
+        pic = {**pic, "after": link(pic["after"]), "before": link(pic["before"]), "result_text": answer}
+    data = {"images": pic, "brand": brand, "total": total, "scenes": scenes,
             "cover": {"text": cover, "emoji": script.get("cover_emoji") or "", "until": lead} if cover else None,
-            "labels": {k: LANG[k] for k in ("copy", "prompt_title", "comment_hint", "before", "after", "chat")}}
+            "labels": {k: LANG[k] for k in ("copy", "prompt_title", "comment_hint", "before", "after", "chat", "result", "ai_example")}}
     html = open(os.path.join(HERE, "template.html"), encoding="utf-8").read().replace(
         "__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
     page_path = os.path.join(HERE, f"_page_{os.getpid()}.html")  # next to fonts/
@@ -42,6 +48,8 @@ def render(script, out_mp4, stills_dir=None, stills_only=False):
             pg = b.new_page(viewport={"width": 1080, "height": 1920})
             pg.goto("file://" + page_path)
             pg.wait_for_timeout(800)
+            if pg.evaluate("[...document.images].some(i => !i.complete || !i.naturalWidth)"):
+                raise RuntimeError("an AI picture did not load")
             problems = pg.evaluate("layoutCheck()")
             cover_jpg = None
             if cover:
