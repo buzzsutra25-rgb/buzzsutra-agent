@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "check = test connections; samples = send 3 voice samples + a test video to Telegram"
+        description: "check = test connections; samples = send a test video (YouTube + Instagram version) to Telegram"
         type: choice
         options: [check, samples]
         default: check
 jobs:
   run:
-    timeout-minutes: 20
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,4 +31,6 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: python -m agent.main ${{ inputs.task || 'check' }}
