@@ -42,6 +42,11 @@ Pick {k} topics for today. Rules:
 - TRENDING THIS WEEK (real YouTube Shorts from the last 7 days, any channel, most views first). At least
   {max(1, k - 1)} of the {k} topics must ride one of these problems/trends (our own angle, never a copy):
   {[{'title': t['title'], 'views': t['views'], 'search': t['search']} for t in trend] or "no trending data today"}
+- SHOWABLE RESULT: the video opens on the finished result, so pick hacks whose result can be SEEN in one second: a photo or
+  picture that changes a lot (style, light, colour, background, design), or one short line of text that gets clearly better.
+  Skip results that can't be shown as a still picture or one line of text (audio, voice, music, video clips, long summaries).
+- SEARCHED FOR: prefer problems people type into YouTube search in plain words.
+- No real people, brands, films, games or known characters as the subject.
 - Must be verifiable today (tool exists, the free part is true). No rumours.
 - Prefer tools that are fully free for what we show (ChatGPT/Gemini/Copilot free plans, Google tools, phone built-ins,
   open-source). Skip tools that need payment or a card for the shown result.
@@ -61,7 +66,7 @@ Pick {k} topics for today. Rules:
 Return ONLY a JSON list of {k} objects with keys:
 "topic" (under 10 English words), "category" (jobs/studies/money/phone/business/creativity/daily life),
 "hook" (in {LANG['name']}, max 12 words, curiosity in <3 sec), "hook_type",
-"angle" (one sentence: what the viewer will see and get), "reference_video_id" (outlier it borrows from, or "")."""
+"angle" (one sentence: the exact before and after the viewer will see), "reference_video_id" (outlier it borrows from, or "")."""
         taken = made + [j["topic"] for j in jobs]
         rejected = []
         for attempt in range(3):                     # ask again for any pick that repeats an old topic

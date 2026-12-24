@@ -3,7 +3,7 @@ import datetime as dt
 import json, os
 from .common import CFG, LANG, WORK, log, now, parse_ts
 from .slots import next_slot, taken_slots
-from . import telegram, youtube, instagram
+from . import telegram, youtube, instagram, ig_dm
 from .produce import make
 
 P = CFG["posting"]
@@ -72,6 +72,13 @@ def set_cover(vid, cover_file_id, job_id):
         return f"🖼 Thumbnail not set ({msg[:120]}){hint}. The Short still opens on the cover frame."
 
 
+def ig_path(post, meta, default=None):
+    """Instagram gets its own version (other ending). Videos made before Dec 24 have one file for both."""
+    if meta.get("ig_file"):
+        return telegram.download(meta["ig_file"], os.path.join(WORK, post["job_id"] + "_ig.mp4"))
+    return default or telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_ig.mp4"))
+
+
 def post_due(sheet):
     for post in sheet.rows("Posts"):
         # GitHub starts scheduled runs late and only about hourly, so a run up to `early_minutes`
@@ -95,7 +102,7 @@ def post_due(sheet):
                                  f"Make it public: https://studio.youtube.com/video/{vid}/edit")
             if P["instagram"] and not post["ig_id"]:
                 try:   # Instagram trouble must never stop the YouTube post
-                    changes["ig_id"] = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]),
+                    changes["ig_id"] = instagram.publish_reel(sheet, ig_path(post, meta, path), meta.get("ig", post["title"]),
                                                               since=_ig_since(sheet, post))
                     sheet.update("Posts", post, {"ig_id": changes["ig_id"]})
                     links.append("Instagram: posted ✅")
@@ -113,7 +120,7 @@ def post_due(sheet):
                     except Exception as e:
                         links.append(f"⚠ YouTube comment failed: {str(e)[:150]}")
                 ig_id = changes.get("ig_id") or post["ig_id"]
-                if ig_id:
+                if ig_id and not meta.get("ig_file"):       # new videos: the prompt goes by DM instead (ig_dm.py)
                     try:
                         instagram.comment(sheet, ig_id, text); links.append("💬 Prompt commented on Instagram")
                     except Exception as e:
@@ -170,11 +177,11 @@ def retry_instagram(sheet):
         tries[post["job_id"]] = n + 1
         sheet.set_state(IG_RETRY_KEY, json.dumps(tries))
         try:
-            path = telegram.download(post["tg_file_id"], os.path.join(WORK, post["job_id"] + "_ig.mp4"))
+            path = ig_path(post, meta)
             ig_id = instagram.publish_reel(sheet, path, meta.get("ig", post["title"]), since=posted - dt.timedelta(minutes=30))
             sheet.update("Posts", post, {"ig_id": ig_id})
             msg = f"📸 Instagram Reel for {post['job_id']} posted on retry ✅"
-            if P.get("comment_prompt") and meta.get("prompt"):
+            if P.get("comment_prompt") and meta.get("prompt") and not meta.get("ig_file"):
                 try:
                     instagram.comment(sheet, ig_id, LANG["comment"].format(prompt=meta["prompt"]))
                 except Exception as e:
@@ -250,4 +257,8 @@ def run(sheet):
     auto_approve(sheet)
     post_due(sheet)
     retry_instagram(sheet)
+    try:
+        ig_dm.run(sheet)
+    except Exception as e:                    # DM trouble must never stop the posting run
+        log.error("Instagram DMs failed: %s", e)
     retry_failed(sheet)

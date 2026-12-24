@@ -1,7 +1,7 @@
 """One job = script -> fact check -> video -> frame check -> Telegram preview -> Posts row."""
 import json, os
 from .common import WORK, log, now, today
-from . import script as scriptmod, frame_check, telegram, research
+from . import script as scriptmod, frame_check, telegram, research, images
 from .common import CFG
 from .slots import next_slot, taken_slots
 from .video.render import render
@@ -13,6 +13,7 @@ def make(sheet, job, job_id):
     except Exception:
         trend = []
     sc, issues = scriptmod.produce(job, trend)
+    images.prepare(sc, WORK, job_id)          # no picture of the result -> error -> retried later, never posted without it
     out = os.path.join(WORK, f"{job_id}.mp4")
     res = render(sc, out, stills_dir=os.path.join(WORK, f"{job_id}_stills"))
     problems = frame_check.check(res)
@@ -35,7 +36,7 @@ def make(sheet, job, job_id):
                f"Title: {sc['title']}\n"
                + (f"Other titles: {' | '.join(t for t in sc.get('title_options', []) if t != sc['title'])[:300]}\n" if sc.get('title_options') else "")
                + f"Length: {res['total']:.0f}s | scenes: {len(sc['scenes'])}\n"
-               + (f"📋 Prompt (goes in comments): {prompt[:300]}\n" if prompt else "")
+               + (f"📋 Prompt (YouTube: comments, Instagram: by DM): {prompt[:300]}\n" if prompt else "")
                + ("\n".join(flags) if flags else "✅ Fact check + frame check passed"))
     P = CFG["posting"]
     blocked = bool(issues or problems) and P.get("hold_flagged", True)
@@ -45,6 +46,12 @@ def make(sheet, job, job_id):
         caption = f"🕒 Auto-posting at {slot[11:16]} ({slot[5:10]})\n" + caption
     elif not P.get("require_approval", True):
         caption = "✋ HELD for you (a check failed) — ✅ to post anyway\n" + caption
+    ig_file = ""
+    if P.get("instagram") and P.get("instagram_dm_prompt") and prompt:
+        ig_out = os.path.join(WORK, f"{job_id}_ig.mp4")
+        render(scriptmod.instagram_version(sc), ig_out)
+        ig_file = telegram.send_video(ig_out, f"📸 Instagram version of {job_id} (ends with: comment AI Prompt)")
+        sc["ig_caption"] = scriptmod.instagram_caption(sc.get("ig_caption") or sc["title"])
     cover_id = ""
     if res.get("cover"):
         try:
@@ -58,7 +65,7 @@ def make(sheet, job, job_id):
         "category": job.get("category", ""), "hook_type": job.get("hook_type", ""), "hook": job.get("hook", ""),
         "is_remake": job.get("is_remake", ""), "title": sc["title"],
         "description": json.dumps({"yt": desc, "tags": sc.get("tags", []), "ig": sc.get("ig_caption", ""), "prompt": prompt,
-                                   "cover": cover_id},
+                                   "cover": cover_id, "ig_file": ig_file},
                                   ensure_ascii=False),
         "tg_message_id": msg_id, "tg_file_id": file_id, "status": "approved" if auto else "pending", "slot": slot,
         "notes": " | ".join(flags)[:500]})

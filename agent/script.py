@@ -1,6 +1,8 @@
 """Script agent + Fact-check agent. Output is a scene list the video engine renders directly."""
+import copy, re
 from .common import CFG, LANG, log, jdump
 from . import gemini
+from .images import EFFECTS
 
 C = CFG["channel"]
 
@@ -8,27 +10,36 @@ SCHEMA = """Write everything in {lang}.
 Return JSON:
 {
  "titles": ["5 different YouTube titles, see TITLE RULES"],
- "cover_text": "THUMBNAIL text: 2-5 words, max 24 chars, the RESULT or PAIN in huge letters, wrap the 1-2 strongest words in *stars* (e.g. 'Studio *audio* FREE', 'Zero *interview* calls?')",
- "cover_emoji": "one emoji that shows the result",
+ "cover_text": "THUMBNAIL text: 2-4 words, max 22 chars, the RESULT in huge letters, wrap the 1-2 strongest words in *stars*",
  "description": "4-6 lines: what the viewer learns, the steps in short, then 'Source:' line naming the official page(s)",
- "tags": ["8-12 tags"],
- "ig_caption": "Instagram caption: 3-4 lines + '{ig_hint}' + 6-10 hashtags",
- "full_prompt": "the COMPLETE copy-paste prompt the viewer should use (can be long, 40-120 words, with [brackets] for parts they fill in). Empty string only if the topic truly has no prompt",
+ "tags": ["8-12 tags, the words people type in YouTube search"],
+ "ig_caption": "Instagram caption: 2-3 lines + '{ig_hint}' + 6-10 hashtags",
+ "full_prompt": "the COMPLETE copy-paste prompt the viewer should use (30-100 words, max 850 characters, with [brackets] for parts they fill in)",
+ "visuals": {
+   "kind": "photo if the result is a picture, text if the result is writing (resume line, study plan, email...)",
+   "result_prompt": "photo: the full_prompt with every [bracket] filled in, written as ONE description of the finished picture (max 90 words). text: a photorealistic scene that shows the topic at a glance (max 50 words)",
+   "before_effect": "photo only: blur, dark or bw when the hack repairs a blurry, dark or black-and-white photo, else none",
+   "before_prompt": "photo only, when before_effect is none: the plain ordinary photo the viewer starts from, same subject (max 40 words)"
+ },
  "sources": ["official URLs backing the claims"],
- "scenes": [ ...10 to 15 scene objects... ]
+ "scenes": [ ...6 to 8 scene objects... ]
 }
 Every scene has "type", "vo" and "cap":
  - {vo_rule}
  - {cap_rule}
 Scene types (use the exact fields):
- {"type":"hook","title":"max 22 chars, CAPS ok","icon":"one emoji","badge":"max 24 chars (pain/curiosity)"}
- {"type":"statement","title":"max 30 chars, wrap 1-2 key words in *stars* to highlight","sub":"max 34 chars","stamp":"max 8 chars or empty","icon":"one emoji matching the point"}
- {"type":"step","pill":"STEP 1","title":"max 44 chars","chips":[{"icon":"emoji","label":"max 14 chars","tag":"max 8 chars"}]}   (1-3 chips)
- {"type":"chat","pill":"STEP 2","prompt":"short version of the prompt as typed, max 180 chars, asks for a SHORT answer","note":"max 34 chars tip"}
- {"type":"prompt_card","pill":"{copy}","title":"max 28 chars","text":"the full_prompt (or its key part, max 320 chars)"}
- {"type":"before_after","pill":"RESULT","before":"max 70 chars","after":"max 110 chars, wrap numbers/keywords in *stars*"}
- {"type":"checklist","pill":"STEP 3","title":"max 34 chars","items":["max 34 chars", "...3 to 4 items"]}
+ {"type":"hook","title":"max 22 chars, names the result"}   (the before and after pictures are added for you)
+ {"type":"step","pill":"STEP 1","title":"max 40 chars","chips":[{"icon":"emoji","label":"max 14 chars","tag":"max 8 chars"}]}   (1-2 chips)
+ {"type":"chat","pill":"STEP 2","prompt":"short version of the prompt as typed, max 160 chars; for text results it asks for ONE short line","note":"max 34 chars tip or empty"}
+ {"type":"reveal","pill":"RESULT"}   (kind=photo only: shows the before/after pictures full size)
+ {"type":"before_after","pill":"RESULT","before":"max 60 chars, the weak version"}   (kind=text only: the real AI answer is added for you)
+ {"type":"statement","title":"max 30 chars, wrap 1-2 key words in *stars*","sub":"max 34 chars","icon":"one emoji"}
  {"type":"cta","title":"max 26 chars with *stars*","button":"FOLLOW","sub":"max 34 chars"}
+VISUAL RULES (people swipe away in 1 second unless they SEE the result):
+- The change must be obvious on a small phone screen: very different colours, light, setting or style.
+  Bad: a photo that is slightly nicer. Good: a dull selfie at home -> a neon movie-poster portrait.
+- One clear subject, close up, bright, simple background. Name colours, light and place in the picture prompts.
+- No text or logos inside pictures. Never real people's names, brands, films, games or known characters.
 TITLE RULES (the title decides if people tap; write 5, each in a different style):
 - Lead with the viewer's PROBLEM or the RESULT they get, never with the tool name. Tool name at the end or left out.
   Bad: "Create Viral Talking Videos with Free Hedra AI". Good: "Make Any Photo Talk in 10 Seconds (Free)".
@@ -36,16 +47,14 @@ TITLE RULES (the title decides if people tap; write 5, each in a different style
 - Concrete: a number, a time ("in 10 seconds"), "free", or a before→after. Simple words a student uses.
 - Styles to cover across the 5: pain question ("Voice notes sound bad?..."), result + time, "Stop doing X",
   hidden/secret feature, comparison or "nobody tells you". Max one emoji, no ALL-CAPS title, no false promises.
-CONTENT RULES (the viewer must be able to DO it after watching, nothing left out):
-- First scene = hook, last = cta. Total spoken words 110-170 (about 45-75 seconds).
-- PACE: fast cuts. Each scene's "vo" is ONE short line of 6-12 words (chat and prompt_card scenes up to 20).
-  If a point needs more words, split it into two scenes. Never keep one screen for a long sentence.
-- Give COMPLETE steps: where to open the tool (app/website name), exactly what to type or tap, what they will get,
-  one pro tip, and one common mistake to avoid. No teaser-style gaps, no "aur bhi hai" without saying it.
-- If there is a prompt, include BOTH a "chat" demo scene and a "prompt_card" scene showing the full prompt.
-- The cta scene "vo"/"cap" must say the full prompt is in the comments, e.g. {cta_example}
-  (skip only if full_prompt is empty).
-- The first line of vo must deliver the hook in under 3 seconds. No intro, no "namaste", no channel name in vo.
+- SEARCHABLE: at least 3 of the 5 must contain the exact words a person would type in YouTube search
+  ("fix blurry photo free", "remove background from photo"), because half of our views come from search.
+CONTENT RULES (short, but the viewer can still DO it):
+- Order: hook -> step (which tool, where) -> chat (what to type) -> reveal or before_after (the result) -> one tip or mistake
+  (statement) -> cta. 6 to 8 scenes, first = hook, last = cta, exactly one chat scene.
+- HARD LIMIT: 36-54 spoken words in the whole video (15-20 seconds). Each "vo" is ONE line of 4-9 words, chat up to 12.
+- The hook "vo" names the result the viewer is looking at, in 4-8 words. No intro, no greeting, no channel name.
+- The cta "vo" is max 8 words. {cta_example}
 - Every factual claim (tool name, free/paid, feature, numbers) must be TRUE today. Never invent statistics.
 - "FREE" WORDING (the fact-checker rejects loose claims): call a tool "free" only if the shown steps fully work
   without paying. If it has a free plan with limits, say "free plan", "free to try" or "a few free uses a day";
@@ -69,13 +78,12 @@ def write(job, issues=None, previous=None, strip=False):
                "(no prices, limits, numbers or 'new feature' statements). Keep the same JSON shape.\n")
     elif issues:
         fix = f"\nThe fact-checker rejected the previous draft. Fix ALL of these issues:\n{jdump(issues)}\nPrevious draft:\n{jdump(previous)}\n"
-    prompt = f"""You write viral, COMPLETE 45-75 second Shorts for "{C['name']}" ({C['tagline']}).
+    prompt = f"""You write result-first 15-20 second Shorts for "{C['name']}" ({C['tagline']}).
 Audience: {C['audience']}.
 Topic: {job['topic']}
 Hook to use (adapt lightly): {job.get('hook')}  [type: {job.get('hook_type')}]
 Angle: {job.get('angle', '')}
-Structure: hook -> promise/payoff -> 3-4 complete steps (chat demo + prompt_card when there is a prompt) -> result
--> pro tip / mistake to avoid -> cta. Fast and punchy, but complete: the viewer can do it right after watching.
+The viewer sees the finished result in the first second, then learns how to get it, then sees it again.
 {VERIFY_WRITE()}
 {fix}
 {schema()}"""
@@ -97,7 +105,7 @@ tool names, whether it is free, features, steps, numbers. Ignore style.
 Claims that are generic advice (e.g. "use real numbers") are fine.
 Example outputs shown inside a chat demo are illustrative and fine.
 
-Script: {jdump({'titles': title_options(script), 'cover_text': script.get('cover_text'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
+Script: {jdump({'titles': title_options(script), 'cover_text': script.get('cover_text'), 'full_prompt': script.get('full_prompt'), 'scenes': [{k: v for k, v in s.items() if k != 'vo'} for s in script['scenes']]})}
 
 Return ONLY JSON: {{"pass": true/false, "issues": [{{"claim": "...", "problem": "...", "fix": "..."}}], "sources": ["urls"]}}
 pass=false for claims that are false or outdated, and for any specific claim (price, limit, "new" feature,
@@ -107,7 +115,7 @@ version) you are not highly confident is true today."""
 
 def demo_answer(prompt):
     """The chat demo shows a REAL answer: we actually run the prompt."""
-    ans = gemini.text(prompt + "\n\n(Answer in under 45 words. Plain text, no markdown.)", temperature=0.4)
+    ans = gemini.text(prompt + "\n\n(Answer in under 25 words. Plain text, no markdown.)", temperature=0.4)
     ans = " ".join(ans.replace("*", "").split())
     return ans if len(ans) <= 260 else ans[:257].rsplit(" ", 1)[0] + "..."
 
@@ -139,7 +147,7 @@ def pick_title(script, topic="", trending=None):
 Topic: {topic}
 Titles that are getting the most views in this niche THIS WEEK (for reference): {ref or "n/a"}
 Score each option 1-10 for: would a scrolling viewer tap it? Reward a clear problem/result in the first 40 chars,
-concrete numbers/time/free, curiosity that the video really pays off, simple words. Punish titles that start
+concrete numbers/time/free, exact words people type in YouTube search, curiosity that the video really pays off, simple words. Punish titles that start
 with a tool name few people know, vague words ("amazing", "viral"), clickbait the video can't deliver, or >60 chars.
 Options: {jdump(list(enumerate(opts)))}
 Return JSON: {{"scores": [{{"i": 0, "score": 7}}], "best": index_of_best}}"""
@@ -156,16 +164,53 @@ Return JSON: {{"scores": [{{"i": 0, "score": 7}}], "best": index_of_best}}"""
 def validate(script):
     assert title_options(script), "missing titles"
     assert str(script.get("cover_text") or "").strip(), "missing cover_text"
-    assert len(str(script["cover_text"]).replace("*", "")) <= 34, "cover_text too long (max 24 chars)"
+    assert len(str(script["cover_text"]).replace("*", "")) <= 30, "cover_text too long (max 22 chars)"
+    prompt = str(script.get("full_prompt") or "").strip()
+    assert prompt, "missing full_prompt"
+    assert len(prompt) <= 950, "full_prompt too long (max 850 characters)"
+    v = script.get("visuals") or {}
+    assert v.get("kind") in ("photo", "text"), "visuals.kind must be photo or text"
+    assert str(v.get("result_prompt") or "").strip(), "missing visuals.result_prompt"
+    if v["kind"] == "photo":
+        v["before_effect"] = str(v.get("before_effect") or "none").lower()
+        assert v["before_effect"] in EFFECTS, "before_effect must be blur, dark, bw or none"
+        assert v["before_effect"] != "none" or str(v.get("before_prompt") or "").strip(), "missing visuals.before_prompt"
     sc = script.get("scenes") or []
-    assert 8 <= len(sc) <= 16, f"{len(sc)} scenes (need 10-15)"
-    assert sc[0]["type"] == "hook" and sc[-1]["type"] == "cta", "must start with hook and end with cta"
+    assert 5 <= len(sc) <= 9, f"{len(sc)} scenes (need 6-8)"
+    types = [s.get("type") for s in sc]
+    assert types[0] == "hook" and types[-1] == "cta", "must start with hook and end with cta"
+    assert types.count("chat") == 1, "need exactly one chat scene"
+    need = "reveal" if v["kind"] == "photo" else "before_after"
+    assert need in types, f"missing the {need} scene that shows the result"
+    assert v["kind"] == "photo" or "reveal" not in types, "reveal is only for kind=photo"
     for s in sc:
         assert s.get("vo") and s.get("cap"), f"scene {s.get('type')} missing vo/cap"
-        lim = 26 if s["type"] in ("chat", "prompt_card") else 18
-        assert len(s["cap"].split()) <= lim, f"scene '{s['cap'][:40]}' has {len(s['cap'].split())} words: split it (max 12)"
+        lim = 16 if s["type"] == "chat" else 13
+        assert len(s["cap"].split()) <= lim, f"scene '{s['cap'][:40]}' has {len(s['cap'].split())} words: split it (max 9)"
     words = sum(len(s["cap"].split()) for s in sc)
-    assert 90 <= words <= 190, f"{words} spoken words (need 110-170)"
+    assert 28 <= words <= 62, f"{words} spoken words (need 36-54)"
+
+
+def excerpt(text, n=150):
+    t = " ".join(str(text).split())
+    return t if len(t) <= n else t[:n - 3].rsplit(" ", 1)[0] + "..."
+
+
+def instagram_version(script):
+    """Same video with an Instagram ending: comment "AI Prompt" -> the agent sends the prompt by DM (ig_dm.py)."""
+    out = copy.deepcopy(script)
+    out["scenes"][-1].update(LANG["ig_cta"])
+    return out
+
+
+def instagram_caption(text):
+    """The caption always asks for the comment, never says the prompt is already in the comments."""
+    lines = [l for l in str(text or "").splitlines() if not re.search(r"in the comments|comment mein|prompt.*👇", l, re.I)]
+    body = "\n".join(lines).strip()
+    if LANG["ig_hint"] in body:
+        return body
+    i = next((k for k, l in enumerate(lines) if l.strip().startswith("#")), len(lines))
+    return "\n".join(lines[:i] + [LANG["ig_hint"]] + lines[i:]).strip()
 
 
 def produce(job, trending=None):
@@ -204,5 +249,10 @@ def produce(job, trending=None):
     script["title"] = pick_title(script, job.get("topic", ""), trending)
     for s in script["scenes"]:
         if s["type"] == "chat":
-            s["answer"] = demo_answer(s["prompt"])
+            photo = script["visuals"]["kind"] == "photo"
+            s["answer"] = "" if photo else demo_answer(s["prompt"])      # photo: the picture is the answer
+            answer = s["answer"]
+    for s in script["scenes"]:
+        if s["type"] == "before_after":
+            s["after"] = excerpt(answer)                                 # the result on screen is the AI's real answer
     return script, issues

@@ -56,6 +56,13 @@ def send_photo(path, caption=""):
     return res["photo"][-1]["file_id"]
 
 
+def send_video(path, caption=""):
+    """Returns the file_id, so posting can fetch the video later."""
+    with open(path, "rb") as f:
+        return call("sendVideo", files={"video": f}, chat_id=chat_id(), caption=caption[:1000],
+                    supports_streaming="true")["video"]["file_id"]
+
+
 def updates(offset):
     return call("getUpdates", offset=offset, timeout=0, allowed_updates=["callback_query"])
 
