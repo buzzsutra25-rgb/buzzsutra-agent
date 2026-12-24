@@ -13,10 +13,10 @@ SAFE = " No text, no letters, no logos, no watermark."
 EFFECTS = ("none", "blur", "dark", "bw")
 
 
-def _cloudflare(prompt, seed):
+def _cloudflare(prompt):
     r = requests.post(f"https://api.cloudflare.com/client/v4/accounts/{env('CF_ACCOUNT_ID')}/ai/run/{CF_MODEL}",
                       headers={"Authorization": f"Bearer {env('CF_API_TOKEN')}"},
-                      json={"prompt": prompt[:2000], "steps": 8, "seed": seed}, timeout=120)
+                      json={"prompt": prompt[:2000], "steps": 8}, timeout=120)
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
     return base64.b64decode(r.json()["result"]["image"])
@@ -44,7 +44,7 @@ def generate(prompt, path, seed):
     data = None
     if env("CF_ACCOUNT_ID", required=False) and env("CF_API_TOKEN", required=False):
         try:
-            data = _cloudflare(prompt + SAFE, seed)
+            data = _cloudflare(prompt + SAFE)
         except Exception as e:
             log.warning("Cloudflare image failed (%s), using Pollinations", str(e)[:200])
     if data is None:
